@@ -49,6 +49,20 @@ export async function PUT(
   const concello = extractConcelloFromVillage(input.village);
   const now = new Date().toISOString();
 
+  const cleanExtras = (input.additionalPhones || [])
+    .filter((p) => p.number && p.number.trim().length > 0)
+    .map((p) => ({
+      number: p.number.trim(),
+      ...(p.label?.trim() ? { label: p.label.trim() } : {}),
+    }));
+  const extraHashes = Array.from(
+    new Set(
+      cleanExtras
+        .map((p) => hashPhoneForLookup(p.number))
+        .filter((h) => h.length > 0)
+    )
+  );
+
   const { data: updated, error } = await auth.supabase
     .from("customers")
     .update({
@@ -57,9 +71,16 @@ export async function PUT(
       village_enc: encryptField(input.village),
       phone_enc: encryptField(input.phone || ""),
       phone_hash: hashPhoneForLookup(input.phone || ""),
+      additional_phones_enc:
+        cleanExtras.length > 0
+          ? encryptField(JSON.stringify(cleanExtras))
+          : "",
+      additional_phone_hashes: extraHashes,
       lat: input.coordinates.lat,
       lng: input.coordinates.lng,
+      gps_verified: input.gpsVerified ?? true,
       equipment_info: input.equipmentInfo || "",
+      serial_number: input.serialNumber?.trim() || "",
       internal_notes_enc: encryptField(input.internalNotes || ""),
       updated_at: now,
     })

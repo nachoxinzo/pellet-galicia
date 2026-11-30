@@ -167,9 +167,11 @@ function ordersToStops(orders: ServiceOrder[]): EphemeralStop[] {
       priority: ord.priority,
       estimatedMinutes: ord.estimatedMinutes,
       equipmentInfo: ord.equipmentInfo || ord.customer.equipmentInfo,
+      serialNumber: ord.serialNumber || ord.customer.serialNumber || undefined,
       cashToCollectEur,
       tags: tags || undefined,
       phone: ord.customer.phone || undefined,
+      additionalPhones: ord.customer.additionalPhones,
       scheduledDate: ord.scheduledDate || null,
       timeSlot: ord.timeSlot || "Indiferente",
     };
@@ -1048,6 +1050,14 @@ function TechTerminalContent() {
                             "Asistencia técnica general"}
                         </span>
                       </div>
+                      {currentStop.serialNumber && (
+                        <div className="mt-1 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-slate-900 border border-white/[0.08] text-xs font-mono text-slate-300">
+                          <span className="text-slate-500">Nº Serie:</span>
+                          <span className="font-semibold text-white">
+                            {currentStop.serialNumber}
+                          </span>
+                        </div>
+                      )}
                     </div>
 
                     <div className="flex items-center justify-between pt-2.5 border-t border-white/[0.06]">
@@ -1100,14 +1110,38 @@ function TechTerminalContent() {
                     </div>
                   </div>
 
-                  {currentStop.phone && (
-                    <a
-                      href={`tel:${currentStop.phone}`}
-                      className="w-full min-h-[54px] flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold text-sm sm:text-base active:scale-[0.98] transition"
-                    >
-                      <Phone className="w-5 h-5 text-sky-400 shrink-0" />
-                      <span>Llamar al Cliente ({currentStop.phone})</span>
-                    </a>
+                  {(currentStop.phone ||
+                    (currentStop.additionalPhones &&
+                      currentStop.additionalPhones.length > 0)) && (
+                    <div className="space-y-2">
+                      {currentStop.phone && (
+                        <a
+                          href={`tel:${currentStop.phone}`}
+                          className="w-full min-h-[54px] flex items-center justify-center gap-2.5 py-3 px-4 rounded-2xl bg-slate-800/80 hover:bg-slate-700 border border-sky-500/40 text-sky-300 font-bold text-sm sm:text-base active:scale-[0.98] transition"
+                        >
+                          <Phone className="w-5 h-5 text-sky-400 shrink-0" />
+                          <span>Llamar al Cliente ({currentStop.phone})</span>
+                        </a>
+                      )}
+                      {currentStop.additionalPhones &&
+                        currentStop.additionalPhones.length > 0 && (
+                          <div className="flex flex-wrap gap-2">
+                            {currentStop.additionalPhones.map((ap, idx) => (
+                              <a
+                                key={`${ap.number}-${idx}`}
+                                href={`tel:${ap.number}`}
+                                className="flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl bg-slate-800/70 hover:bg-slate-700 border border-sky-500/30 text-sky-200 font-semibold text-xs active:scale-[0.98] transition"
+                              >
+                                <Phone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                                <span className="truncate">
+                                  {ap.label ? `${ap.label}: ` : "Alt: "}
+                                  {ap.number}
+                                </span>
+                              </a>
+                            ))}
+                          </div>
+                        )}
+                    </div>
                   )}
 
                   <div className="flex items-stretch gap-3">
@@ -1430,6 +1464,7 @@ function TechTerminalContent() {
               <p className="text-xs text-slate-300">
                 <strong className="text-white">{partsStop.name}</strong> ·{" "}
                 {partsStop.equipmentInfo || partsStop.serviceType}
+                {partsStop.serialNumber ? ` · S/N: ${partsStop.serialNumber}` : ""}
               </p>
             </div>
 

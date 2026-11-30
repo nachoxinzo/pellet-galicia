@@ -32,8 +32,10 @@ import {
   Trash2,
   AlertTriangle,
   Mail,
+  FileSpreadsheet,
 } from "lucide-react";
 import GaliciaBackupModal from "@/components/admin/GaliciaBackupModal";
+import ExcelImportModal from "@/components/admin/ExcelImportModal";
 import { cloudApi, CloudApiError } from "@/services/cloudApi";
 import {
   searchGoogleMapsLive,
@@ -108,6 +110,7 @@ export default function ConfigBackupTab({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [isBackupOpen, setIsBackupOpen] = useState(false);
+  const [isExcelOpen, setIsExcelOpen] = useState(false);
 
   // Buscador para la Base / Taller
   const [searchQuery, setSearchQuery] = useState("");
@@ -1085,27 +1088,45 @@ export default function ConfigBackupTab({
         </div>
       </form>
 
-      {/* 4. BACKUP PORTABLE JSON */}
+      {/* 4. IMPORTADOR EXCEL Y BACKUP PORTABLE JSON */}
       <div className="bg-slate-900/65 backdrop-blur-md border border-white/[0.08] p-6 rounded-3xl shadow-xl flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-black uppercase tracking-wider text-white flex items-center gap-2">
             <Shield className="w-4 h-4 text-emerald-400" />
-            Copias de Seguridad Portables (JSON)
+            Importador Excel y Copias Portables (JSON)
           </h3>
           <p className="text-xs text-slate-400 mt-1">
-            Exporta tu cartera completa descifrada a tu PC o restaura desde un archivo JSON.
+            Vuelca tu hoja de clientes y mantenimientos (Plus Codes + teléfonos) o haz copias JSON descifradas.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsBackupOpen(true)}
-          className="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-white/[0.08] flex items-center gap-1.5 transition shrink-0"
-        >
-          <FileJson className="w-4 h-4 text-amber-400" />
-          <span>Exportar / Importar JSON</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsExcelOpen(true)}
+            className="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs flex items-center gap-1.5 transition"
+          >
+            <FileSpreadsheet className="w-4 h-4" />
+            <span>Importar Excel (.xlsx / .csv)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsBackupOpen(true)}
+            className="px-4 py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs border border-white/[0.08] flex items-center gap-1.5 transition"
+          >
+            <FileJson className="w-4 h-4 text-amber-400" />
+            <span>Exportar / Importar JSON</span>
+          </button>
+        </div>
       </div>
+
+      <ExcelImportModal
+        isOpen={isExcelOpen}
+        onClose={() => setIsExcelOpen(false)}
+        onImported={onRefreshAll}
+        warehouseCoordinates={config.warehouseCoordinates}
+      />
 
       <GaliciaBackupModal
         isOpen={isBackupOpen}

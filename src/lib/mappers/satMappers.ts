@@ -26,14 +26,22 @@ export const coordinatesSchema = z.object({
   lng: z.number().min(-180).max(180),
 });
 
+export const additionalPhoneSchema = z.object({
+  number: z.string().trim().min(3).max(40),
+  label: z.string().trim().max(60).optional().default(""),
+});
+
 export const customerInputSchema = z.object({
   id: z.string().max(128).optional(),
   legacyId: z.string().max(128).optional(),
   name: z.string().trim().min(1, "El nombre es obligatorio").max(160),
   village: z.string().trim().min(1, "La dirección es obligatoria").max(320),
   phone: z.string().trim().max(40).optional().default(""),
+  additionalPhones: z.array(additionalPhoneSchema).max(6).optional().default([]),
   coordinates: coordinatesSchema,
+  gpsVerified: z.boolean().optional().default(true),
   equipmentInfo: z.string().trim().max(200).optional().default(""),
+  serialNumber: z.string().trim().max(120).optional().default(""),
   internalNotes: z.string().trim().max(800).optional().default(""),
   lastServiceType: serviceTypeSchema.optional(),
   lastInterventionMinutes: z.number().int().min(5).max(480).optional(),
@@ -48,6 +56,7 @@ export const orderCreateSchema = z.object({
   serviceType: serviceTypeSchema.default("Avería"),
   priority: orderPrioritySchema.default("Normal"),
   equipmentInfo: z.string().trim().max(200).optional(),
+  serialNumber: z.string().trim().max(120).optional(),
   estimatedMinutes: z.number().int().min(5).max(480).default(45),
   estimatedPriceEur: z.number().min(0).max(100000).optional().default(0),
   technicalNotes: z.string().trim().max(1000).optional(),
@@ -64,6 +73,7 @@ export const orderUpdateSchema = z.object({
   serviceType: serviceTypeSchema.optional(),
   priority: orderPrioritySchema.optional(),
   equipmentInfo: z.string().trim().max(200).optional(),
+  serialNumber: z.string().trim().max(120).optional(),
   estimatedMinutes: z.number().int().min(5).max(480).optional(),
   estimatedPriceEur: z.number().min(0).max(100000).optional(),
   technicalNotes: z.string().trim().max(1000).optional(),
@@ -115,9 +125,13 @@ export interface CustomerDbRow {
   village_enc: string;
   phone_enc: string;
   phone_hash: string;
+  additional_phones_enc?: string | null;
+  additional_phone_hashes?: string[] | null;
   lat: number;
   lng: number;
+  gps_verified?: boolean | null;
   equipment_info: string;
+  serial_number?: string | null;
   internal_notes_enc: string;
   last_service_type: string;
   last_intervention_minutes: number;
@@ -136,6 +150,7 @@ export interface ServiceOrderDbRow {
   service_type: string;
   priority: string;
   equipment_info: string;
+  serial_number?: string | null;
   estimated_minutes: number;
   actual_minutes: number | null;
   estimated_price_eur: number | string;
@@ -175,16 +190,39 @@ export interface AppConfigDbRow {
 }
 
 export function mapCustomerRow(row: CustomerDbRow): Customer {
+  let parsedAdditionalPhones: Array<{ number: string; label?: string }> = [];
+  if (row.additional_phones_enc) {
+    try {
+      const decrypted = decryptField(row.additional_phones_enc);
+      if (decrypted) {
+        const arr = JSON.parse(decrypted);
+        if (Array.isArray(arr)) {
+          parsedAdditionalPhones = arr
+            .filter((p) => p && typeof p.number === "string" && p.number.trim())
+            .map((p) => ({
+              number: String(p.number).trim(),
+              ...(p.label ? { label: String(p.label).trim() } : {}),
+            }));
+        }
+      }
+    } catch {
+      parsedAdditionalPhones = [];
+    }
+  }
+
   return {
     id: row.id,
     name: row.name,
     village: decryptField(row.village_enc) || row.concello || "",
     phone: decryptField(row.phone_enc),
+    additionalPhones: parsedAdditionalPhones,
     coordinates: {
       lat: Number(row.lat),
       lng: Number(row.lng),
     },
+    gpsVerified: row.gps_verified ?? true,
     equipmentInfo: row.equipment_info || "",
+    serialNumber: row.serial_number || "",
     internalNotes: decryptField(row.internal_notes_enc),
     lastServiceType: (row.last_service_type as ServiceType) || "Revisión",
     lastInterventionMinutes:
@@ -219,6 +257,7 @@ export function mapOrderRow(row: ServiceOrderDbRow): ServiceOrder | null {
     serviceType: (row.service_type as ServiceType) || "Avería",
     priority: (row.priority as OrderPriority) || "Normal",
     equipmentInfo: row.equipment_info || customer.equipmentInfo || "",
+    serialNumber: row.serial_number || customer.serialNumber || "",
     estimatedMinutes: Number(row.estimated_minutes) || 45,
     actualMinutes:
       row.actual_minutes !== null && row.actual_minutes !== undefined

@@ -117,35 +117,82 @@ export default function CustomerHistoryModal({
                 <span>{customer.village}</span>
                 <ExternalLink className="w-3 h-3 text-slate-500" />
               </a>
-              {customer.phone && (
-                <div className="inline-flex items-center gap-2">
-                  <a
-                    href={`tel:${customer.phone}`}
-                    className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
-                  >
-                    <Phone className="w-3.5 h-3.5" />
-                    <span>{customer.phone}</span>
-                  </a>
-                  {waPhone && (
-                    <a
-                      href={`https://wa.me/${waPhone}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold"
-                    >
-                      <MessageCircle className="w-3 h-3" />
-                      <span>WhatsApp</span>
-                    </a>
+              {(customer.phone ||
+                (customer.additionalPhones &&
+                  customer.additionalPhones.length > 0)) && (
+                <div className="flex flex-wrap items-center gap-2">
+                  {customer.phone && (
+                    <div className="inline-flex items-center gap-1.5">
+                      <a
+                        href={`tel:${customer.phone}`}
+                        className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold"
+                      >
+                        <Phone className="w-3.5 h-3.5" />
+                        <span>{customer.phone}</span>
+                      </a>
+                      {waPhone && (
+                        <a
+                          href={`https://wa.me/${waPhone}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[11px] font-semibold"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>WhatsApp</span>
+                        </a>
+                      )}
+                    </div>
                   )}
+                  {(customer.additionalPhones || []).map((ap, idx) => {
+                    const apDigits = ap.number.replace(/\D/g, "");
+                    const apWa = apDigits.length === 9 ? `34${apDigits}` : apDigits;
+                    return (
+                      <div
+                        key={`${ap.number}-${idx}`}
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-800/80 border border-white/[0.08]"
+                      >
+                        <a
+                          href={`tel:${ap.number}`}
+                          className="inline-flex items-center gap-1 text-sky-300 hover:text-sky-200 font-semibold text-xs"
+                        >
+                          <Phone className="w-3 h-3" />
+                          <span>{ap.number}</span>
+                          {ap.label && (
+                            <span className="text-[11px] text-slate-400 font-normal">
+                              ({ap.label})
+                            </span>
+                          )}
+                        </a>
+                        {apWa && (
+                          <a
+                            href={`https://wa.me/${apWa}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center text-emerald-300 hover:text-emerald-200"
+                            title={`WhatsApp ${ap.number}`}
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
-            {(customer.equipmentInfo || customer.internalNotes) && (
+            {(customer.equipmentInfo ||
+              customer.serialNumber ||
+              customer.internalNotes) && (
               <div className="pt-1 flex flex-wrap gap-2 text-xs">
                 {customer.equipmentInfo && (
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/25 font-medium">
                     <Wrench className="w-3 h-3" />
                     {customer.equipmentInfo}
+                  </span>
+                )}
+                {customer.serialNumber && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-white/[0.08] font-mono">
+                    S/N: {customer.serialNumber}
                   </span>
                 )}
                 {customer.internalNotes && (
@@ -280,10 +327,19 @@ export default function CustomerHistoryModal({
                     </span>
                   </div>
 
-                  {ord.equipmentInfo && (
-                    <div className="text-slate-200 font-semibold flex items-center gap-1.5">
-                      <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                      <span>{ord.equipmentInfo}</span>
+                  {(ord.equipmentInfo || ord.serialNumber) && (
+                    <div className="text-slate-200 font-semibold flex flex-wrap items-center gap-2">
+                      {ord.equipmentInfo && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <Wrench className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                          <span>{ord.equipmentInfo}</span>
+                        </span>
+                      )}
+                      {ord.serialNumber && (
+                        <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-white/[0.08] font-mono text-[11px]">
+                          S/N: {ord.serialNumber}
+                        </span>
+                      )}
                     </div>
                   )}
 

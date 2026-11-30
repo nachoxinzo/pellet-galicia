@@ -23,6 +23,11 @@ export type ServiceStatus = "Pendiente" | "En Ruta" | "Completado" | "Cancelado"
 export type TimeSlot = "Mañana" | "Tarde" | "Indiferente";
 export type UserRole = "admin" | "tecnico";
 
+export interface AdditionalPhone {
+  number: string;
+  label?: string;
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -71,8 +76,11 @@ export interface Customer {
   name: string;
   village: string; // Dirección, aldea, parroquia o referencia
   phone?: string;
+  additionalPhones?: AdditionalPhone[];
   coordinates: Coordinates;
+  gpsVerified?: boolean;
   equipmentInfo?: string; // Ej. "Caldera Biomasa Domusa 25kW", "Grupo presión pozo"
+  serialNumber?: string; // Nº de serie de la máquina / estufa / equipo
   internalNotes?: string; // Notas de acceso: llaves, perro, cuadro eléctrico, portón
   lastServiceType?: ServiceType;
   lastInterventionMinutes?: number;
@@ -95,6 +103,7 @@ export interface ServiceOrder {
   serviceType: ServiceType;
   priority: OrderPriority;
   equipmentInfo?: string; // Equipo o instalación específica del aviso
+  serialNumber?: string; // Nº de serie del equipo intervenido
   estimatedMinutes: number; // Duración estimada de intervención (min)
   actualMinutes?: number; // Duración real reportada al cierre
   estimatedPriceEur?: number; // Presupuesto o importe previsto a cobrar
@@ -145,9 +154,11 @@ export interface EphemeralStop {
   priority: OrderPriority;
   estimatedMinutes: number;
   equipmentInfo?: string;
+  serialNumber?: string;
   cashToCollectEur?: number; // Presupuesto o importe a cobrar (€)
   tags?: string; // Material / notas técnicas / alertas cortas
   phone?: string; // Teléfono opcional para botón tel: en campo
+  additionalPhones?: AdditionalPhone[];
   scheduledDate?: string | null;
   timeSlot?: TimeSlot;
 }

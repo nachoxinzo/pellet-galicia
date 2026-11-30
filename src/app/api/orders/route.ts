@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
     input.technicalNotes?.trim() || existingCust.internalNotes || "";
   const resolvedEquipment =
     input.equipmentInfo?.trim() || existingCust.equipmentInfo || "";
+  const resolvedSerial =
+    input.serialNumber?.trim() || existingCust.serialNumber || "";
   const { cashToCollectEur } = extractTechTagsFromNotes(
     resolvedNotes,
     input.estimatedPriceEur
@@ -88,6 +90,7 @@ export async function POST(req: NextRequest) {
     .from("customers")
     .update({
       equipment_info: resolvedEquipment,
+      serial_number: resolvedSerial,
       last_service_type: input.serviceType,
       last_intervention_minutes: input.estimatedMinutes,
       last_service_date: now,
@@ -105,6 +108,7 @@ export async function POST(req: NextRequest) {
       service_type: input.serviceType,
       priority: input.priority,
       equipment_info: resolvedEquipment,
+      serial_number: resolvedSerial,
       estimated_minutes: input.estimatedMinutes,
       estimated_price_eur: cashToCollectEur > 0 ? cashToCollectEur : 0,
       technical_notes_enc: encryptField(resolvedNotes),

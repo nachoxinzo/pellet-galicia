@@ -3,6 +3,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import {
+  AdditionalPhone,
   Customer,
   ServiceOrder,
   ServiceType,
@@ -119,6 +120,7 @@ interface CustomerOrdersTabProps {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
@@ -133,6 +135,7 @@ interface CustomerOrdersTabProps {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
@@ -210,7 +213,11 @@ export default function CustomerOrdersTab({
   const [name, setName] = useState("");
   const [village, setVillage] = useState("");
   const [phone, setPhone] = useState("");
+  const [additionalPhones, setAdditionalPhones] = useState<AdditionalPhone[]>(
+    []
+  );
   const [equipmentInfo, setEquipmentInfo] = useState("");
+  const [serialNumber, setSerialNumber] = useState("");
   const [lat, setLat] = useState(
     config.warehouseCoordinates.lat.toFixed(6)
   );
@@ -281,9 +288,16 @@ export default function CustomerOrdersTab({
       const nameMatch = normalizeGaliciaText(c.name).includes(q);
       const villageMatch = normalizeGaliciaText(c.village).includes(q);
       const equipMatch = normalizeGaliciaText(c.equipmentInfo).includes(q);
+      const serialMatch = normalizeGaliciaText(c.serialNumber).includes(q);
       const phoneMatch =
-        qDigits.length >= 3 && normalizePhoneDigits(c.phone).includes(qDigits);
-      return nameMatch || villageMatch || equipMatch || phoneMatch;
+        qDigits.length >= 3 &&
+        (normalizePhoneDigits(c.phone).includes(qDigits) ||
+          (c.additionalPhones || []).some(
+            (ap) =>
+              normalizePhoneDigits(ap.number).includes(qDigits) ||
+              normalizeGaliciaText(ap.label).includes(q)
+          ));
+      return nameMatch || villageMatch || equipMatch || serialMatch || phoneMatch;
     });
   }, [customers, customerSearch]);
 
@@ -300,7 +314,10 @@ export default function CustomerOrdersTab({
         (c) =>
           (normName && normalizeGaliciaText(c.name) === normName) ||
           (normPhone.length >= 6 &&
-            normalizePhoneDigits(c.phone) === normPhone)
+            (normalizePhoneDigits(c.phone) === normPhone ||
+              (c.additionalPhones || []).some(
+                (ap) => normalizePhoneDigits(ap.number) === normPhone
+              )))
       ) || null
     );
   }, [customers, name, phone, selectedCustomerId]);
@@ -343,7 +360,12 @@ export default function CustomerOrdersTab({
         normalizeGaliciaText(c.name).includes(q) ||
         normalizeGaliciaText(c.village).includes(q) ||
         normalizeGaliciaText(c.equipmentInfo).includes(q) ||
-        (qDigits.length >= 3 && normalizePhoneDigits(c.phone).includes(qDigits))
+        normalizeGaliciaText(c.serialNumber).includes(q) ||
+        (qDigits.length >= 3 &&
+          (normalizePhoneDigits(c.phone).includes(qDigits) ||
+            (c.additionalPhones || []).some((ap) =>
+              normalizePhoneDigits(ap.number).includes(qDigits)
+            )))
       );
     });
 
@@ -568,7 +590,9 @@ export default function CustomerOrdersTab({
     setCustomerSearch(c.name);
     setVillage(c.village);
     setPhone(c.phone || "");
+    setAdditionalPhones(c.additionalPhones ? [...c.additionalPhones] : []);
     setEquipmentInfo(c.equipmentInfo || "");
+    setSerialNumber(c.serialNumber || "");
     setLat(c.coordinates.lat.toFixed(6));
     setLng(c.coordinates.lng.toFixed(6));
     setInternalNotes(c.internalNotes || "");
@@ -602,6 +626,7 @@ export default function CustomerOrdersTab({
         serviceType: targetType,
         priority: targetType === "Avería" ? "Urgente" : "Normal",
         equipmentInfo: c.equipmentInfo,
+        serialNumber: c.serialNumber,
         estimatedMinutes: targetMinutes,
         technicalNotes: c.internalNotes || "",
         scheduledDate: getLocalDateIso(0),
@@ -647,7 +672,9 @@ export default function CustomerOrdersTab({
     setName("");
     setVillage("");
     setPhone("");
+    setAdditionalPhones([]);
     setEquipmentInfo("");
+    setSerialNumber("");
     setLat(config.warehouseCoordinates.lat.toFixed(6));
     setLng(config.warehouseCoordinates.lng.toFixed(6));
     setInternalNotes("");
@@ -676,7 +703,11 @@ export default function CustomerOrdersTab({
     setCustomerSearch(ord.customer.name);
     setVillage(ord.customer.village);
     setPhone(ord.customer.phone || "");
+    setAdditionalPhones(
+      ord.customer.additionalPhones ? [...ord.customer.additionalPhones] : []
+    );
     setEquipmentInfo(ord.equipmentInfo || ord.customer.equipmentInfo || "");
+    setSerialNumber(ord.serialNumber || ord.customer.serialNumber || "");
     setLat(ord.customer.coordinates.lat.toFixed(6));
     setLng(ord.customer.coordinates.lng.toFixed(6));
     setInternalNotes(ord.customer.internalNotes || "");
@@ -730,12 +761,24 @@ export default function CustomerOrdersTab({
         parseFloat(estimatedPriceEur.replace(",", ".")) || 0
       );
 
+      const cleanedAdditionalPhones = additionalPhones
+        .map((ap) => ({
+          number: ap.number.trim(),
+          label: ap.label?.trim() || undefined,
+        }))
+        .filter((ap) => ap.number.length > 0);
+
       const savedCustomer = await onSaveCustomer({
         id: effectiveCustomerId,
         name,
         village,
         phone,
+        additionalPhones: cleanedAdditionalPhones,
         equipmentInfo,
+        serialNumber: serialNumber.trim() || undefined,
+        gpsVerified: isLocationPinned
+          ? true
+          : detectedExistingCustomer?.gpsVerified ?? true,
         coordinates: {
           lat: parseFloat(lat) || config.warehouseCoordinates.lat,
           lng: parseFloat(lng) || config.warehouseCoordinates.lng,
@@ -754,6 +797,7 @@ export default function CustomerOrdersTab({
           serviceType,
           priority: orderPriority,
           equipmentInfo,
+          serialNumber: serialNumber.trim() || undefined,
           estimatedMinutes,
           estimatedPriceEur: parsedPrice,
           technicalNotes: combinedNotes,
@@ -772,6 +816,7 @@ export default function CustomerOrdersTab({
           serviceType,
           priority: orderPriority,
           equipmentInfo,
+          serialNumber: serialNumber.trim() || undefined,
           estimatedMinutes,
           estimatedPriceEur: parsedPrice,
           technicalNotes: combinedNotes,
@@ -848,6 +893,7 @@ export default function CustomerOrdersTab({
         return false;
       }
       if (q) {
+        const qDigits = normalizePhoneDigits(queueSearchQuery);
         return (
           normalizeGaliciaText(ord.customer.name).includes(q) ||
           normalizeGaliciaText(ord.customer.village).includes(q) ||
@@ -855,8 +901,16 @@ export default function CustomerOrdersTab({
             ord.equipmentInfo || ord.customer.equipmentInfo || ""
           ).includes(q) ||
           normalizeGaliciaText(
+            ord.serialNumber || ord.customer.serialNumber || ""
+          ).includes(q) ||
+          normalizeGaliciaText(
             ord.technicalNotes || ord.customer.internalNotes || ""
-          ).includes(q)
+          ).includes(q) ||
+          (qDigits.length >= 3 &&
+            (normalizePhoneDigits(ord.customer.phone).includes(qDigits) ||
+              (ord.customer.additionalPhones || []).some((ap) =>
+                normalizePhoneDigits(ap.number).includes(qDigits)
+              )))
         );
       }
       return true;
@@ -1072,11 +1126,24 @@ export default function CustomerOrdersTab({
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-bold text-white truncate">
-                            {c.name}
+                          <div className="font-bold text-white truncate flex items-center gap-1.5">
+                            <span className="truncate">{c.name}</span>
+                            {c.gpsVerified === false && (
+                              <span
+                                className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px] font-semibold shrink-0"
+                                title="Ubicación aproximada de concello. Abre y fija en mapa."
+                              >
+                                GPS pend.
+                              </span>
+                            )}
                           </div>
                           <div className="text-slate-400 truncate">
                             {c.village}
+                            {c.equipmentInfo ? ` · ${c.equipmentInfo}` : ""}
+                            {c.serialNumber ? ` · S/N ${c.serialNumber}` : ""}
+                            {c.additionalPhones && c.additionalPhones.length > 0
+                              ? ` · +${c.additionalPhones.length} tlf.`
+                              : ""}
                           </div>
                         </div>
                         <span className="text-[11px] text-slate-400 shrink-0">
@@ -1398,11 +1465,28 @@ export default function CustomerOrdersTab({
                   )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-3">
                 <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Teléfono de contacto
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-xs font-medium text-slate-300">
+                      Teléfono de contacto
+                    </label>
+                    {additionalPhones.length < 6 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAdditionalPhones((prev) => [
+                            ...prev,
+                            { number: "", label: "" },
+                          ])
+                        }
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 px-2 py-0.5 rounded-lg bg-sky-500/10 border border-sky-500/25 transition"
+                      >
+                        <Plus className="w-3 h-3" />
+                        <span>Añadir otro teléfono</span>
+                      </button>
+                    )}
+                  </div>
                   <input
                     type="text"
                     placeholder="Ej. 654 321 987"
@@ -1410,18 +1494,85 @@ export default function CustomerOrdersTab({
                     onChange={(e) => setPhone(e.target.value)}
                     className="w-full h-11 px-3.5 text-sm bg-slate-950/60 border border-white/[0.08] rounded-xl text-white outline-none focus:border-amber-500"
                   />
+
+                  {additionalPhones.length > 0 && (
+                    <div className="mt-2 space-y-2">
+                      {additionalPhones.map((ap, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-xl bg-slate-950/50 border border-white/[0.06]"
+                        >
+                          <input
+                            type="text"
+                            placeholder={`Teléfono ${idx + 2} (Ej. 600 123 456)`}
+                            value={ap.number}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAdditionalPhones((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, number: val } : item
+                                )
+                              );
+                            }}
+                            className="flex-1 h-9 px-3 text-xs bg-slate-900 border border-white/[0.08] rounded-lg text-white outline-none focus:border-sky-500"
+                          />
+                          <input
+                            type="text"
+                            placeholder="Etiqueta (Ej. Vecina, Hijo)"
+                            value={ap.label || ""}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setAdditionalPhones((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, label: val } : item
+                                )
+                              );
+                            }}
+                            className="sm:w-44 h-9 px-3 text-xs bg-slate-900 border border-white/[0.08] rounded-lg text-slate-200 outline-none focus:border-sky-500"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setAdditionalPhones((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="h-9 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-semibold flex items-center justify-center shrink-0"
+                            title="Quitar teléfono"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-300 mb-1">
-                    Equipo / Instalación
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ej. Caldera Domusa 25kW, Aerotermia..."
-                    value={equipmentInfo}
-                    onChange={(e) => setEquipmentInfo(e.target.value)}
-                    className="w-full h-11 px-3.5 text-sm bg-slate-950/60 border border-white/[0.08] rounded-xl text-amber-200 font-medium outline-none focus:border-amber-500"
-                  />
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Equipo / Instalación
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej. Caldera Domusa 25kW, Aerotermia..."
+                      value={equipmentInfo}
+                      onChange={(e) => setEquipmentInfo(e.target.value)}
+                      className="w-full h-11 px-3.5 text-sm bg-slate-950/60 border border-white/[0.08] rounded-xl text-amber-200 font-medium outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-slate-300 mb-1">
+                      Nº de serie de la máquina
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ej. SN-4829104 / Sima / Giusy..."
+                      value={serialNumber}
+                      onChange={(e) => setSerialNumber(e.target.value)}
+                      className="w-full h-11 px-3.5 text-sm bg-slate-950/60 border border-white/[0.08] rounded-xl text-slate-100 font-mono outline-none focus:border-amber-500"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -2139,16 +2290,48 @@ export default function CustomerOrdersTab({
                           )}
                         </div>
 
-                        <div className="text-slate-400 text-xs flex items-center gap-1">
-                          <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                          <span className="truncate">
-                            {ord.customer.village}
+                        <div className="text-slate-400 text-xs flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <MapPin className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                            <span className="truncate">
+                              {ord.customer.village}
+                            </span>
                           </span>
+                          {ord.customer.gpsVerified === false && (
+                            <span
+                              className="px-1.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 text-[10px] font-semibold"
+                              title="Sin Plus Code ni GPS exacto (coordenada de concello). Pulsa Editar para fijar casa."
+                            >
+                              GPS pendiente
+                            </span>
+                          )}
+                          {ord.customer.additionalPhones &&
+                            ord.customer.additionalPhones.length > 0 && (
+                              <span className="px-1.5 py-0.5 rounded-full bg-sky-500/10 text-sky-300 border border-sky-500/25 text-[10px] font-semibold">
+                                +{ord.customer.additionalPhones.length} tlf.
+                              </span>
+                            )}
                         </div>
 
-                        {(ord.equipmentInfo || ord.customer.equipmentInfo) && (
-                          <div className="text-xs font-medium text-amber-300">
-                            {ord.equipmentInfo || ord.customer.equipmentInfo}
+                        {(ord.equipmentInfo ||
+                          ord.customer.equipmentInfo ||
+                          ord.serialNumber ||
+                          ord.customer.serialNumber) && (
+                          <div className="text-xs font-medium text-amber-300 flex flex-wrap items-center gap-2">
+                            {(ord.equipmentInfo ||
+                              ord.customer.equipmentInfo) && (
+                              <span>
+                                {ord.equipmentInfo ||
+                                  ord.customer.equipmentInfo}
+                              </span>
+                            )}
+                            {(ord.serialNumber ||
+                              ord.customer.serialNumber) && (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-white/[0.08] text-slate-300 font-mono text-[11px]">
+                                S/N:{" "}
+                                {ord.serialNumber || ord.customer.serialNumber}
+                              </span>
+                            )}
                           </div>
                         )}
 

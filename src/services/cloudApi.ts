@@ -103,6 +103,7 @@ export const cloudApi = {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
@@ -127,6 +128,7 @@ export const cloudApi = {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
@@ -343,5 +345,39 @@ export const cloudApi = {
         body: JSON.stringify({ partsNote }),
       }
     );
+  },
+
+  async importExcelBatch(
+    rows: Array<{
+      name: string;
+      village: string;
+      concello?: string;
+      phone?: string;
+      additionalPhones?: Array<{ number: string; label?: string }>;
+      coordinates: { lat: number; lng: number };
+      gpsVerified: boolean;
+      equipmentInfo?: string;
+      serialNumber?: string;
+      internalNotes?: string;
+      lastServiceDate?: string;
+      autoOrder?: {
+        serviceType: ServiceType;
+        priority: OrderPriority;
+        needsParts: boolean;
+        partsNote?: string;
+        technicalNotes?: string;
+      } | null;
+    }>,
+    createOrders: boolean
+  ): Promise<{
+    insertedCount: number;
+    updatedCount: number;
+    createdOrdersCount: number;
+    verifiedGpsCount: number;
+  }> {
+    return requestJson("/api/import-excel", {
+      method: "POST",
+      body: JSON.stringify({ rows, createOrders }),
+    });
   },
 };

@@ -92,6 +92,46 @@ export async function POST(req: NextRequest) {
     if (data) existing = data as CustomerDbRow;
   }
 
+  if (!existing && phoneHash) {
+    const { data } = await auth.supabase
+      .from("customers")
+      .select("*")
+      .contains("additional_phone_hashes", [phoneHash])
+      .limit(1)
+      .maybeSingle();
+    if (data) existing = data as CustomerDbRow;
+  }
+
+  const cleanAdditionalPhones = (input.additionalPhones || [])
+    .filter((p) => p.number && p.number.trim().length > 0)
+    .map((p) => ({
+      number: p.number.trim(),
+      ...(p.label?.trim() ? { label: p.label.trim() } : {}),
+    }));
+
+  const additionalHashes = Array.from(
+    new Set(
+      cleanAdditionalPhones
+        .map((p) => hashPhoneForLookup(p.number))
+        .filter((h) => h.length > 0)
+    )
+  );
+
+  if (!existing && additionalHashes.length > 0) {
+    for (const eh of additionalHashes) {
+      const { data } = await auth.supabase
+        .from("customers")
+        .select("*")
+        .or(`phone_hash.eq.${eh},additional_phone_hashes.cs.{${eh}}`)
+        .limit(1)
+        .maybeSingle();
+      if (data) {
+        existing = data as CustomerDbRow;
+        break;
+      }
+    }
+  }
+
   if (!existing) {
     const normTarget = normalizeGaliciaText(input.name);
     const { data: candidates } = await auth.supabase
@@ -113,8 +153,23 @@ export async function POST(req: NextRequest) {
   if (existing) {
     const existingDecrypted = mapCustomerRow(existing);
     const resolvedPhone = input.phone?.trim() || existingDecrypted.phone || "";
+    const resolvedAdditionalPhones =
+      input.additionalPhones !== undefined
+        ? cleanAdditionalPhones
+        : existingDecrypted.additionalPhones || [];
+    const resolvedAdditionalHashes = Array.from(
+      new Set(
+        resolvedAdditionalPhones
+          .map((p) => hashPhoneForLookup(p.number))
+          .filter((h) => h.length > 0)
+      )
+    );
     const resolvedEquipment =
       input.equipmentInfo?.trim() || existingDecrypted.equipmentInfo || "";
+    const resolvedSerial =
+      input.serialNumber !== undefined
+        ? input.serialNumber.trim()
+        : existingDecrypted.serialNumber || "";
     const resolvedNotes =
       input.internalNotes?.trim() || existingDecrypted.internalNotes || "";
 
@@ -126,9 +181,16 @@ export async function POST(req: NextRequest) {
         village_enc: encryptField(input.village),
         phone_enc: encryptField(resolvedPhone),
         phone_hash: hashPhoneForLookup(resolvedPhone),
+        additional_phones_enc:
+          resolvedAdditionalPhones.length > 0
+            ? encryptField(JSON.stringify(resolvedAdditionalPhones))
+            : "",
+        additional_phone_hashes: resolvedAdditionalHashes,
         lat: input.coordinates.lat,
         lng: input.coordinates.lng,
+        gps_verified: input.gpsVerified ?? true,
         equipment_info: resolvedEquipment,
+        serial_number: resolvedSerial,
         internal_notes_enc: encryptField(resolvedNotes),
         last_service_type:
           input.lastServiceType ?? existingDecrypted.lastServiceType ?? "Revisión",
@@ -169,9 +231,16 @@ export async function POST(req: NextRequest) {
       village_enc: encryptField(input.village),
       phone_enc: encryptField(input.phone || ""),
       phone_hash: phoneHash,
+      additional_phones_enc:
+        cleanAdditionalPhones.length > 0
+          ? encryptField(JSON.stringify(cleanAdditionalPhones))
+          : "",
+      additional_phone_hashes: additionalHashes,
       lat: input.coordinates.lat,
       lng: input.coordinates.lng,
+      gps_verified: input.gpsVerified ?? true,
       equipment_info: input.equipmentInfo || "",
+      serial_number: input.serialNumber?.trim() || "",
       internal_notes_enc: encryptField(input.internalNotes || ""),
       last_service_type: input.lastServiceType ?? "Revisión",
       last_intervention_minutes: input.lastInterventionMinutes ?? 45,

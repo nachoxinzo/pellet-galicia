@@ -70,6 +70,10 @@ export async function PATCH(
     updates.equipmentInfo !== undefined
       ? updates.equipmentInfo.trim()
       : current.equipmentInfo || "";
+  const updatedSerial =
+    updates.serialNumber !== undefined
+      ? updates.serialNumber.trim()
+      : current.serialNumber || "";
 
   const explicitPrice =
     updates.estimatedPriceEur !== undefined
@@ -84,6 +88,7 @@ export async function PATCH(
   const dbPatch: Record<string, unknown> = {
     updated_at: now,
     equipment_info: updatedEquipment,
+    serial_number: updatedSerial,
     technical_notes_enc: encryptField(updatedNotes),
   };
 
@@ -147,6 +152,7 @@ export async function PATCH(
   // Sincronizar ficha cliente
   const custUpdates: Record<string, unknown> = {
     equipment_info: updatedEquipment || current.customer.equipmentInfo || "",
+    serial_number: updatedSerial || current.customer.serialNumber || "",
     last_service_type: updates.serviceType ?? current.serviceType,
     last_intervention_minutes:
       updates.estimatedMinutes ?? current.estimatedMinutes,

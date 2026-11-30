@@ -228,6 +228,7 @@ export default function PelletGaliciaAdminDashboard() {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
@@ -251,6 +252,7 @@ export default function PelletGaliciaAdminDashboard() {
       serviceType?: ServiceType;
       priority?: OrderPriority;
       equipmentInfo?: string;
+      serialNumber?: string;
       estimatedMinutes?: number;
       estimatedPriceEur?: number;
       technicalNotes?: string;
