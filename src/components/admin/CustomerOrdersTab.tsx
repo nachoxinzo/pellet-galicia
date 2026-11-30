@@ -442,16 +442,16 @@ export default function CustomerOrdersTab({
   // Búsqueda en tiempo real con AbortController + bias hacia la Base
   useEffect(() => {
     const trimmed = googleQuery.trim();
-    if (!trimmed || trimmed.length < 2) {
-      setGoogleResults([]);
-      setIsSearchingGoogle(false);
-      setHasSearchedOnce(false);
-      return;
-    }
-
     const kind = detectDirectLocationInput(trimmed);
     if (kind === "coords" || kind === "maps_url") {
       handleDirectLocationResolution(trimmed);
+      return;
+    }
+
+    if (!trimmed || trimmed.length < 3) {
+      setGoogleResults([]);
+      setIsSearchingGoogle(false);
+      setHasSearchedOnce(false);
       return;
     }
 
@@ -478,7 +478,7 @@ export default function CustomerOrdersTab({
           setIsSearchingGoogle(false);
         }
       }
-    }, 320);
+    }, 600);
 
     return () => {
       clearTimeout(timer);

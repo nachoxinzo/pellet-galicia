@@ -157,7 +157,7 @@ export default function ConfigBackupTab({
   }, [config]);
 
   useEffect(() => {
-    if (!searchQuery.trim() || searchQuery.trim().length < 2) {
+    if (!searchQuery.trim() || searchQuery.trim().length < 3) {
       setSearchResults([]);
       setIsSearching(false);
       return;
@@ -174,7 +174,7 @@ export default function ConfigBackupTab({
       } finally {
         setIsSearching(false);
       }
-    }, 300);
+    }, 600);
 
     return () => clearTimeout(timer);
   }, [searchQuery]);

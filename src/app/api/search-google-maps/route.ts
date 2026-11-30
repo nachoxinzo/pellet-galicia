@@ -587,6 +587,40 @@ const SEARCH_RATE_LIMIT_MAX_REQ = 40;
 const MAX_QUERY_LENGTH = 120;
 const searchRateLimitMap = new Map<string, { count: number; resetAt: number }>();
 
+const SEARCH_CACHE_TTL_MS = 15 * 60_000;
+const SEARCH_CACHE_MAX_ENTRIES = 250;
+const searchResultCache = new Map<
+  string,
+  { mode: string; results: GoogleMapsSearchResult[]; expiresAt: number }
+>();
+
+function getCachedSearch(key: string) {
+  const entry = searchResultCache.get(key);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    searchResultCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedSearch(
+  key: string,
+  mode: string,
+  results: GoogleMapsSearchResult[]
+) {
+  if (results.length === 0) return;
+  if (searchResultCache.size >= SEARCH_CACHE_MAX_ENTRIES) {
+    const oldestKey = searchResultCache.keys().next().value;
+    if (oldestKey) searchResultCache.delete(oldestKey);
+  }
+  searchResultCache.set(key, {
+    mode,
+    results,
+    expiresAt: Date.now() + SEARCH_CACHE_TTL_MS,
+  });
+}
+
 function checkSearchRateLimit(req: NextRequest): boolean {
   const ip =
     req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
@@ -632,7 +666,7 @@ export async function GET(req: NextRequest) {
     const biasLat = Number.isFinite(rawLat) ? rawLat : 42.2982;
     const biasLng = Number.isFinite(rawLng) ? rawLng : -7.8185;
 
-    if (!query || query.length < 2) {
+    if (!query || query.length < 3) {
       return NextResponse.json({ success: true, results: [] });
     }
 
@@ -661,6 +695,19 @@ export async function GET(req: NextRequest) {
 
     apiKey = apiKey.slice(0, 128);
 
+    const cacheKey = `${apiKey ? "g" : "f"}|${query.toLowerCase()}|${biasLat.toFixed(
+      1
+    )}|${biasLng.toFixed(1)}`;
+    const cached = getCachedSearch(cacheKey);
+    if (cached) {
+      return NextResponse.json({
+        success: true,
+        mode: cached.mode,
+        cached: true,
+        results: cached.results,
+      });
+    }
+
     // 1. MODO A: Google Places API oficial (soporta Places API New y Legacy)
     if (apiKey) {
       const googleNewResults = await searchGooglePlacesNew(
@@ -670,10 +717,12 @@ export async function GET(req: NextRequest) {
         biasLng
       );
       if (googleNewResults.length > 0) {
+        const sliced = googleNewResults.slice(0, 8);
+        setCachedSearch(cacheKey, "google_places_new", sliced);
         return NextResponse.json({
           success: true,
           mode: "google_places_new",
-          results: googleNewResults.slice(0, 8),
+          results: sliced,
         });
       }
 
@@ -684,10 +733,12 @@ export async function GET(req: NextRequest) {
         biasLng
       );
       if (googleLegacyResults.length > 0) {
+        const sliced = googleLegacyResults.slice(0, 8);
+        setCachedSearch(cacheKey, "google_places", sliced);
         return NextResponse.json({
           success: true,
           mode: "google_places",
-          results: googleLegacyResults.slice(0, 8),
+          results: sliced,
         });
       }
     }
@@ -733,10 +784,15 @@ export async function GET(req: NextRequest) {
       return distA - distB;
     });
 
+    const finalResults = deduplicated.slice(0, 8);
+    const freeMode =
+      gmapsRes.length > 0 ? "google_maps_direct" : "multi_source";
+    setCachedSearch(cacheKey, freeMode, finalResults);
+
     return NextResponse.json({
       success: true,
-      mode: gmapsRes.length > 0 ? "google_maps_direct" : "multi_source",
-      results: deduplicated.slice(0, 8),
+      mode: freeMode,
+      results: finalResults,
     });
   } catch (err: unknown) {
     console.error("Error en /api/search-google-maps:", err);
