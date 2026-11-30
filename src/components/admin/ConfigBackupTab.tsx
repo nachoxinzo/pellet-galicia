@@ -1053,14 +1053,34 @@ export default function ConfigBackupTab({
 
         {/* GOOGLE MAPS API KEY CIFRADA */}
         <div className="p-4 rounded-2xl bg-slate-950/60 border border-white/[0.08] space-y-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <label className="text-xs font-bold text-slate-300 flex items-center gap-2">
               <Key className="w-4 h-4 text-amber-400" />
               <span>Google Maps API Key (Opcional, cifrada AES-256)</span>
             </label>
-            <span className="text-[10px] text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
-              {config.hasGoogleMapsApiKey ? "Clave guardada" : "Modo gratuito activo"}
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20">
+                {config.hasGoogleMapsApiKey ? "Clave guardada" : "Modo gratuito activo"}
+              </span>
+              {config.hasGoogleMapsApiKey && (
+                <button
+                  type="button"
+                  disabled={isSavingConfig}
+                  onClick={async () => {
+                    setIsSavingConfig(true);
+                    try {
+                      await onSaveConfig({ clearGoogleMapsApiKey: true });
+                      setGoogleMapsApiKey("");
+                    } finally {
+                      setIsSavingConfig(false);
+                    }
+                  }}
+                  className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition"
+                >
+                  Quitar clave
+                </button>
+              )}
+            </div>
           </div>
 
           <input
@@ -1074,6 +1094,13 @@ export default function ConfigBackupTab({
             onChange={(e) => setGoogleMapsApiKey(e.target.value)}
             className="w-full px-3 py-2 text-xs bg-slate-900 border border-white/[0.08] rounded-xl text-white font-mono outline-none focus:border-amber-500"
           />
+
+          <p className="text-[11px] text-slate-400 leading-relaxed">
+            Compatible tanto con <strong>Places API (New)</strong> como con{" "}
+            <strong>Places API</strong> clásica. Puedes pegarla aquí (se cifra
+            en Supabase) o configurarla en Vercel como{" "}
+            <code className="text-slate-300">GOOGLE_MAPS_API_KEY</code>.
+          </p>
         </div>
 
         <div className="flex justify-end pt-2">

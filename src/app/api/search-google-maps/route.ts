@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuthSession } from "@/lib/supabase/server";
+import { decryptField } from "@/lib/security/fieldCrypto";
 
 export interface GoogleMapsSearchResult {
   id: string;
@@ -53,10 +54,110 @@ function haversineKm(
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+function categorizeGooglePlaceTypes(types: string[]): {
+  categoryType: "business" | "hamlet" | "municipality";
+  categoryLabel: string;
+} {
+  if (types.includes("locality") || types.includes("sublocality")) {
+    return { categoryType: "hamlet", categoryLabel: "Aldea / Núcleo" };
+  }
+  if (
+    types.includes("administrative_area_level_4") ||
+    types.includes("administrative_area_level_3")
+  ) {
+    return {
+      categoryType: "municipality",
+      categoryLabel: "Concello (afinar en mapa)",
+    };
+  }
+  return { categoryType: "business", categoryLabel: "Negocio / Local" };
+}
+
 /**
- * MODO A: Google Places Text Search oficial con API Key
+ * MODO A1: Google Places API (New) — places.googleapis.com/v1/places:searchText
  */
-async function searchGooglePlaces(
+async function searchGooglePlacesNew(
+  query: string,
+  apiKey: string,
+  biasLat: number,
+  biasLng: number
+): Promise<GoogleMapsSearchResult[]> {
+  try {
+    const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Goog-Api-Key": apiKey,
+        "X-Goog-FieldMask":
+          "places.id,places.displayName,places.formattedAddress,places.location,places.types",
+      },
+      body: JSON.stringify({
+        textQuery: query,
+        languageCode: "es",
+        regionCode: "ES",
+        maxResultCount: 8,
+        locationBias: {
+          circle: {
+            center: { latitude: biasLat, longitude: biasLng },
+            radius: 50000.0,
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(4000),
+    });
+
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (!Array.isArray(data.places)) return [];
+
+    const results: GoogleMapsSearchResult[] = [];
+    for (const place of data.places) {
+      const loc = place.location;
+      if (
+        !loc ||
+        typeof loc.latitude !== "number" ||
+        typeof loc.longitude !== "number"
+      ) {
+        continue;
+      }
+
+      const lat = Number(loc.latitude.toFixed(6));
+      const lng = Number(loc.longitude.toFixed(6));
+      const title = place.displayName?.text || query;
+      const formattedAddress = place.formattedAddress || title;
+
+      let subtitle = formattedAddress;
+      if (subtitle.startsWith(title)) {
+        subtitle = subtitle.replace(title, "").replace(/^[, -]+/, "");
+      }
+
+      const types = Array.isArray(place.types) ? place.types : [];
+      const { categoryType, categoryLabel } =
+        categorizeGooglePlaceTypes(types);
+
+      results.push({
+        id: `gp-new-${place.id || Math.random()}`,
+        title,
+        subtitle: subtitle || "España",
+        fullAddress: formattedAddress,
+        lat,
+        lng,
+        source: "Google Places",
+        categoryType,
+        categoryLabel,
+      });
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * MODO A2: Google Places Text Search clásico (Legacy) con API Key
+ */
+async function searchGooglePlacesLegacy(
   query: string,
   apiKey: string,
   biasLat: number,
@@ -89,20 +190,9 @@ async function searchGooglePlaces(
         subtitle = subtitle.replace(title, "").replace(/^[, -]+/, "");
       }
 
-      const types = place.types || [];
-      let categoryType: "business" | "hamlet" | "municipality" = "business";
-      let categoryLabel = "Negocio / Local";
-
-      if (types.includes("locality") || types.includes("sublocality")) {
-        categoryType = "hamlet";
-        categoryLabel = "Aldea / Núcleo";
-      } else if (
-        types.includes("administrative_area_level_4") ||
-        types.includes("administrative_area_level_3")
-      ) {
-        categoryType = "municipality";
-        categoryLabel = "Concello (afinar en mapa)";
-      }
+      const types = Array.isArray(place.types) ? place.types : [];
+      const { categoryType, categoryLabel } =
+        categorizeGooglePlaceTypes(types);
 
       results.push({
         id: `gp-${place.place_id || Math.random()}`,
@@ -542,31 +632,62 @@ export async function GET(req: NextRequest) {
     const biasLat = Number.isFinite(rawLat) ? rawLat : 42.2982;
     const biasLng = Number.isFinite(rawLng) ? rawLng : -7.8185;
 
-    const apiKey = (
-      req.headers.get("x-google-maps-key") ||
-      process.env.GOOGLE_MAPS_API_KEY ||
-      ""
-    )
-      .trim()
-      .slice(0, 128);
-
     if (!query || query.length < 2) {
       return NextResponse.json({ success: true, results: [] });
     }
 
-    // 1. MODO A: Google Places API oficial si existe clave
+    let apiKey = (req.headers.get("x-google-maps-key") || "").trim();
+
+    if (!apiKey) {
+      try {
+        const { data: cfgRow } = await auth.supabase
+          .from("app_config")
+          .select("google_maps_api_key_enc")
+          .eq("id", 1)
+          .maybeSingle();
+        const encKey = (cfgRow as { google_maps_api_key_enc?: string } | null)
+          ?.google_maps_api_key_enc;
+        if (encKey) {
+          apiKey = decryptField(encKey).trim();
+        }
+      } catch {
+        // Fallback silencioso a variable de entorno o modo gratuito
+      }
+    }
+
+    if (!apiKey) {
+      apiKey = (process.env.GOOGLE_MAPS_API_KEY || "").trim();
+    }
+
+    apiKey = apiKey.slice(0, 128);
+
+    // 1. MODO A: Google Places API oficial (soporta Places API New y Legacy)
     if (apiKey) {
-      const googleResults = await searchGooglePlaces(
+      const googleNewResults = await searchGooglePlacesNew(
         query,
         apiKey,
         biasLat,
         biasLng
       );
-      if (googleResults.length > 0) {
+      if (googleNewResults.length > 0) {
+        return NextResponse.json({
+          success: true,
+          mode: "google_places_new",
+          results: googleNewResults.slice(0, 8),
+        });
+      }
+
+      const googleLegacyResults = await searchGooglePlacesLegacy(
+        query,
+        apiKey,
+        biasLat,
+        biasLng
+      );
+      if (googleLegacyResults.length > 0) {
         return NextResponse.json({
           success: true,
           mode: "google_places",
-          results: googleResults.slice(0, 8),
+          results: googleLegacyResults.slice(0, 8),
         });
       }
     }
