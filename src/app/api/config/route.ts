@@ -12,7 +12,7 @@ import {
 } from "@/lib/mappers/satMappers";
 
 export async function GET() {
-  const auth = await requireAuthSession(["admin", "tecnico"]);
+  const auth = await requireAuthSession(["admin"]);
   if (!auth.ok) return auth.response;
 
   const { data, error } = await auth.supabase

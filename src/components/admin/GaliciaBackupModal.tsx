@@ -63,6 +63,15 @@ export default function GaliciaBackupModal({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
 
+      fetch("/api/backup/export-audit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customerCount: customers.length,
+          orderCount: orders.length,
+        }),
+      }).catch(() => undefined);
+
       setFeedback({
         type: "success",
         text: `Archivo JSON descargado (${customers.length} clientes · ${orders.length} partes).`,

@@ -193,16 +193,12 @@ const RATE_LIMIT_MAX_REQ = 25;
 
 const rateLimitStore = new Map<string, { count: number; resetAt: number }>();
 
-function checkResolveRateLimit(req: NextRequest): boolean {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
+function checkResolveRateLimit(userId: string): boolean {
   const now = Date.now();
-  const entry = rateLimitStore.get(ip);
+  const entry = rateLimitStore.get(userId);
 
   if (!entry || now > entry.resetAt) {
-    rateLimitStore.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    rateLimitStore.set(userId, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
     return true;
   }
   if (entry.count >= RATE_LIMIT_MAX_REQ) {
@@ -261,10 +257,10 @@ async function readBoundedText(
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await requireAuthSession(["admin", "tecnico"]);
+    const auth = await requireAuthSession(["admin"]);
     if (!auth.ok) return auth.response;
 
-    if (!checkResolveRateLimit(req)) {
+    if (!checkResolveRateLimit(auth.profile.id)) {
       return NextResponse.json(
         {
           success: false,

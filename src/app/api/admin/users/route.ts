@@ -57,9 +57,51 @@ export async function GET() {
   });
 }
 
+const ADMIN_USER_RL_WINDOW_MS = 10 * 60_000;
+const ADMIN_USER_RL_MAX = 20;
+const adminUserRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkAdminUserRateLimit(adminId: string): boolean {
+  const now = Date.now();
+  const entry = adminUserRateMap.get(adminId);
+  if (!entry || now > entry.resetAt) {
+    adminUserRateMap.set(adminId, {
+      count: 1,
+      resetAt: now + ADMIN_USER_RL_WINDOW_MS,
+    });
+    return true;
+  }
+  if (entry.count >= ADMIN_USER_RL_MAX) return false;
+  entry.count += 1;
+  return true;
+}
+
+function resolveTrustedSiteOrigin(req: NextRequest): string | null {
+  const explicit = process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "");
+  if (explicit && /^https:\/\//i.test(explicit)) return explicit;
+
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) return `https://${vercelProd.replace(/^https?:\/\//i, "")}`;
+
+  const vercelUrl = process.env.VERCEL_URL?.trim();
+  if (vercelUrl) return `https://${vercelUrl.replace(/^https?:\/\//i, "")}`;
+
+  if (process.env.NODE_ENV !== "production") {
+    return explicit || req.nextUrl.origin;
+  }
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireAuthSession(["admin"]);
   if (!auth.ok) return auth.response;
+
+  if (!checkAdminUserRateLimit(auth.profile.id)) {
+    return NextResponse.json(
+      { error: "Demasiadas altas/invitaciones seguidas. Espera unos minutos." },
+      { status: 429 }
+    );
+  }
 
   const adminClient = createSupabaseAdminClient();
   if (!adminClient) {
@@ -97,9 +139,17 @@ export async function POST(req: NextRequest) {
   const now = new Date().toISOString();
 
   if (payload.mode === "invite") {
-    const siteOrigin =
-      process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/$/, "") ||
-      req.nextUrl.origin;
+    const siteOrigin = resolveTrustedSiteOrigin(req);
+    if (!siteOrigin) {
+      return NextResponse.json(
+        {
+          error:
+            "Falta configurar NEXT_PUBLIC_SITE_URL en Vercel para generar enlaces de invitación seguros.",
+          code: "MISSING_SITE_URL",
+        },
+        { status: 503 }
+      );
+    }
 
     const { data: invited, error: inviteErr } =
       await adminClient.auth.admin.inviteUserByEmail(payload.email, {

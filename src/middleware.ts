@@ -4,6 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 const PUBLIC_PATHS = ["/login", "/auth/set-password", "/auth/callback"];
 
 function isPublicAssetOrRoute(pathname: string): boolean {
+  if (pathname.startsWith("/api/")) {
+    return false;
+  }
   if (PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return true;
   }
@@ -30,7 +33,15 @@ export async function middleware(request: NextRequest) {
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!supabaseUrl || !supabaseAnonKey) {
-    return NextResponse.next();
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json(
+        { error: "Servicio de autenticación no configurado.", code: "MISCONFIGURED" },
+        { status: 503 }
+      );
+    }
+    return new NextResponse("Servicio temporalmente no disponible.", {
+      status: 503,
+    });
   }
 
   let response = NextResponse.next({

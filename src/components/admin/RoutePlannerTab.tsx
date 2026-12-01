@@ -367,7 +367,7 @@ export default function RoutePlannerTab({
     const waUrl = phoneWithPrefix
       ? `https://wa.me/${phoneWithPrefix}?text=${encodeURIComponent(message)}`
       : `https://wa.me/?text=${encodeURIComponent(message)}`;
-    window.open(waUrl, "_blank");
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   const handleProcessReturnReceipt = () => {
@@ -1348,7 +1348,11 @@ export default function RoutePlannerTab({
                         ? `2️⃣ Google Maps Multi-Parada:\n${gmapsMultiStopUrl}`
                         : "")
                   );
-                  window.open(`https://wa.me/?text=${text}`, "_blank");
+                  window.open(
+                    `https://wa.me/?text=${text}`,
+                    "_blank",
+                    "noopener,noreferrer"
+                  );
                 }}
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20"
               >

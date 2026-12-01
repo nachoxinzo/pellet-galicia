@@ -12,10 +12,24 @@ import {
   ArrowRight,
 } from "lucide-react";
 
+function sanitizeNextPath(raw: string | null): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    trimmed.includes(":")
+  ) {
+    return null;
+  }
+  return /^\/(admin|tecnico|reparto)(\/|$|\?)/.test(trimmed) ? trimmed : null;
+}
+
 function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextPath = searchParams.get("next");
+  const nextPath = sanitizeNextPath(searchParams.get("next"));
   const errorParam = searchParams.get("error");
 
   const [email, setEmail] = useState("");
@@ -60,7 +74,7 @@ function LoginFormContent() {
 
       const { profile } = await meRes.json();
 
-      if (nextPath && nextPath.startsWith("/")) {
+      if (nextPath) {
         if (nextPath.startsWith("/admin") && profile.role !== "admin") {
           router.replace("/tecnico");
         } else {

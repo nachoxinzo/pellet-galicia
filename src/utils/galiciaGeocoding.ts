@@ -71,7 +71,7 @@ export function detectDirectLocationInput(
  */
 export async function searchGoogleMapsLive(
   query: string,
-  apiKey?: string,
+  _apiKey?: string,
   biasCoords?: Coordinates,
   signal?: AbortSignal
 ): Promise<GoogleSearchResultItem[]> {
@@ -79,16 +79,12 @@ export async function searchGoogleMapsLive(
   if (!trimmed || trimmed.length < 2) return [];
 
   try {
-    const headers: Record<string, string> = {};
-    if (apiKey?.trim()) {
-      headers["x-google-maps-key"] = apiKey.trim();
-    }
     const biasParams = biasCoords
       ? `&lat=${biasCoords.lat.toFixed(5)}&lng=${biasCoords.lng.toFixed(5)}`
       : "";
     const res = await fetch(
       `/api/search-google-maps?q=${encodeURIComponent(trimmed)}${biasParams}`,
-      { headers, signal }
+      { signal }
     );
     if (!res.ok) return [];
     const data = await res.json();

@@ -192,6 +192,17 @@ export function mapDbErrorToResponse(
     );
   }
 
+  if (msg.includes("INVALID_ENCRYPTED_PAYLOAD")) {
+    return NextResponse.json(
+      {
+        error:
+          "Operación bloqueada: el campo contiene un marcador cifrado inválido.",
+        code: "INVALID_ENCRYPTED_PAYLOAD",
+      },
+      { status: 400 }
+    );
+  }
+
   return NextResponse.json(
     { error: fallbackMessage, code: "DB_ERROR" },
     { status: 500 }

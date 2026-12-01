@@ -14,7 +14,7 @@ import {
   buildGoogleMapsSingleClientUrl,
   extractTechTagsFromNotes,
 } from "@/utils/galiciaUrlCodec";
-import { cloudApi } from "@/services/cloudApi";
+import { cloudApi, CloudApiError } from "@/services/cloudApi";
 import { DEFAULT_TECH_CONFIG } from "@/services/galiciaStorage";
 import {
   formatHoursMinutes,
@@ -358,6 +358,7 @@ function TechTerminalContent() {
         sessionStorage.setItem(
           CLOUD_CACHE_KEY,
           JSON.stringify({
+            savedAt: Date.now(),
             stops: mappedStops,
             config: res.config || DEFAULT_TECH_CONFIG,
             profile: res.profile,
@@ -366,12 +367,34 @@ function TechTerminalContent() {
       } catch {
         // ignore
       }
-    } catch {
-      // Fallback offline a caché de sesión del mismo turno
+    } catch (err) {
+      if (err instanceof CloudApiError && (err.status === 401 || err.status === 403)) {
+        try {
+          sessionStorage.removeItem(CLOUD_CACHE_KEY);
+          sessionStorage.removeItem(CUSTOM_ORDER_KEY);
+          localStorage.removeItem(OFFLINE_QUEUE_KEY);
+          localStorage.removeItem(OFFLINE_PARTS_QUEUE_KEY);
+        } catch {
+          // ignore
+        }
+        if (typeof window !== "undefined") {
+          window.location.href = "/login?error=disabled";
+        }
+        return;
+      }
+      // Fallback offline a caché de sesión del mismo turno (máx. 18h)
       try {
         const raw = sessionStorage.getItem(CLOUD_CACHE_KEY);
         if (raw) {
           const cached = JSON.parse(raw);
+          const maxCacheAgeMs = 18 * 60 * 60 * 1000;
+          if (
+            typeof cached.savedAt === "number" &&
+            Date.now() - cached.savedAt > maxCacheAgeMs
+          ) {
+            sessionStorage.removeItem(CLOUD_CACHE_KEY);
+            return;
+          }
           const queuedIds = new Set(readOfflineQueue().map((q) => q.orderId));
           const cachedStops: EphemeralStop[] = Array.isArray(cached.stops)
             ? cached.stops.filter((s: EphemeralStop) => !queuedIds.has(s.id))

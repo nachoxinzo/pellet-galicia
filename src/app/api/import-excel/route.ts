@@ -49,9 +49,35 @@ const batchImportSchema = z.object({
   createOrders: z.boolean().default(false),
 });
 
+const IMPORT_RL_WINDOW_MS = 5 * 60_000;
+const IMPORT_RL_MAX = 30;
+const importRateMap = new Map<string, { count: number; resetAt: number }>();
+
+function checkImportRateLimit(adminId: string): boolean {
+  const now = Date.now();
+  const entry = importRateMap.get(adminId);
+  if (!entry || now > entry.resetAt) {
+    importRateMap.set(adminId, {
+      count: 1,
+      resetAt: now + IMPORT_RL_WINDOW_MS,
+    });
+    return true;
+  }
+  if (entry.count >= IMPORT_RL_MAX) return false;
+  entry.count += 1;
+  return true;
+}
+
 export async function POST(req: NextRequest) {
   const auth = await requireAuthSession(["admin"]);
   if (!auth.ok) return auth.response;
+
+  if (!checkImportRateLimit(auth.profile.id)) {
+    return NextResponse.json(
+      { error: "Límite temporal de importación alcanzado. Espera unos minutos." },
+      { status: 429 }
+    );
+  }
 
   let rawBody: unknown;
   try {

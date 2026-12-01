@@ -621,16 +621,12 @@ function setCachedSearch(
   });
 }
 
-function checkSearchRateLimit(req: NextRequest): boolean {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    req.headers.get("x-real-ip") ||
-    "unknown";
+function checkSearchRateLimit(userId: string): boolean {
   const now = Date.now();
-  const entry = searchRateLimitMap.get(ip);
+  const entry = searchRateLimitMap.get(userId);
 
   if (!entry || now > entry.resetAt) {
-    searchRateLimitMap.set(ip, {
+    searchRateLimitMap.set(userId, {
       count: 1,
       resetAt: now + SEARCH_RATE_LIMIT_WINDOW_MS,
     });
@@ -643,10 +639,10 @@ function checkSearchRateLimit(req: NextRequest): boolean {
 
 export async function GET(req: NextRequest) {
   try {
-    const auth = await requireAuthSession(["admin", "tecnico"]);
+    const auth = await requireAuthSession(["admin"]);
     if (!auth.ok) return auth.response;
 
-    if (!checkSearchRateLimit(req)) {
+    if (!checkSearchRateLimit(auth.profile.id)) {
       return NextResponse.json(
         {
           success: false,
@@ -670,23 +666,20 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ success: true, results: [] });
     }
 
-    let apiKey = (req.headers.get("x-google-maps-key") || "").trim();
-
-    if (!apiKey) {
-      try {
-        const { data: cfgRow } = await auth.supabase
-          .from("app_config")
-          .select("google_maps_api_key_enc")
-          .eq("id", 1)
-          .maybeSingle();
-        const encKey = (cfgRow as { google_maps_api_key_enc?: string } | null)
-          ?.google_maps_api_key_enc;
-        if (encKey) {
-          apiKey = decryptField(encKey).trim();
-        }
-      } catch {
-        // Fallback silencioso a variable de entorno o modo gratuito
+    let apiKey = "";
+    try {
+      const { data: cfgRow } = await auth.supabase
+        .from("app_config")
+        .select("google_maps_api_key_enc")
+        .eq("id", 1)
+        .maybeSingle();
+      const encKey = (cfgRow as { google_maps_api_key_enc?: string } | null)
+        ?.google_maps_api_key_enc;
+      if (encKey) {
+        apiKey = decryptField(encKey).trim();
       }
+    } catch {
+      // Fallback silencioso a variable de entorno o modo gratuito
     }
 
     if (!apiKey) {

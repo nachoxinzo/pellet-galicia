@@ -1,6 +1,7 @@
 import crypto from "crypto";
 
 const PREFIX = "v1:";
+export const UNREADABLE_FIELD_MARKER = "[Dato cifrado ilegible]";
 
 function getMasterKey(): Buffer {
   const hex = process.env.DATA_ENCRYPTION_KEY?.trim();
@@ -20,6 +21,11 @@ export function encryptField(plaintext?: string | null): string {
   if (!plaintext) return "";
   const clean = String(plaintext);
   if (clean.length === 0) return "";
+  if (clean.includes(UNREADABLE_FIELD_MARKER)) {
+    throw new Error(
+      "INVALID_ENCRYPTED_PAYLOAD: Bloqueado intento de sobrescribir un dato cifrado ilegible."
+    );
+  }
 
   const key = getMasterKey();
   const iv = crypto.randomBytes(12);
@@ -58,7 +64,7 @@ export function decryptField(encoded?: string | null): string {
     return decrypted.toString("utf8");
   } catch (err) {
     console.error("Error descifrando campo AES-256-GCM:", err);
-    return "[Dato cifrado ilegible]";
+    return UNREADABLE_FIELD_MARKER;
   }
 }
 

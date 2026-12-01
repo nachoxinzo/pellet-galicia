@@ -186,6 +186,15 @@ export default function PelletGaliciaAdminDashboard() {
 
       if (typeof window !== "undefined") {
         localStorage.setItem("satruta_cloud_migrated_v1", "true");
+        [
+          "fieldops_customers_v3",
+          "fieldops_orders_v3",
+          "fieldops_config_v3",
+          "fieldops_last_backup_at_v3",
+          "fieldops_orders_since_backup_v3",
+          "pelletgalicia_customers_v2",
+          "pelletgalicia_vanconfig_v2",
+        ].forEach((k) => localStorage.removeItem(k));
       }
       setLocalLegacyCounts({ customers: 0, orders: 0 });
       await refreshAll();

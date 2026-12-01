@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import * as XLSX from "xlsx";
+import readXlsxFile from "read-excel-file/browser";
 import {
   FileSpreadsheet,
   Upload,
@@ -259,6 +259,60 @@ const COLUMN_LABELS: Array<{ key: ColumnRole; label: string }> = [
   { key: "fecha", label: "Fecha instalación" },
 ];
 
+function parseCsvToMatrix(text: string): unknown[][] {
+  const clean = text.replace(/^\uFEFF/, "");
+  const firstLineEnd = clean.search(/\r?\n/);
+  const firstLine = firstLineEnd === -1 ? clean : clean.slice(0, firstLineEnd);
+  const semicolonCount = (firstLine.match(/;/g) || []).length;
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  const delimiter = semicolonCount > commaCount ? ";" : ",";
+
+  const rows: unknown[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (clean[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      row.push(field.trim());
+      field = "";
+    } else if (ch === "\r" || ch === "\n") {
+      if (ch === "\r" && clean[i + 1] === "\n") i++;
+      row.push(field.trim());
+      if (row.some((cell) => cell.length > 0)) {
+        rows.push(row);
+      }
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+
+  row.push(field.trim());
+  if (row.some((cell) => cell.length > 0)) {
+    rows.push(row);
+  }
+  return rows;
+}
+
 export default function ExcelImportModal({
   isOpen,
   onClose,
@@ -266,7 +320,9 @@ export default function ExcelImportModal({
   warehouseCoordinates,
 }: ExcelImportModalProps) {
   const [fileName, setFileName] = useState<string>("");
-  const [workbook, setWorkbook] = useState<XLSX.WorkBook | null>(null);
+  const [sheetsData, setSheetsData] = useState<Record<string, unknown[][]> | null>(
+    null
+  );
   const [sheetNames, setSheetNames] = useState<string[]>([]);
   const [selectedSheet, setSelectedSheet] = useState<string>("");
   const [mapping, setMapping] = useState<ColumnMapping | null>(null);
@@ -282,17 +338,11 @@ export default function ExcelImportModal({
   } | null>(null);
 
   const sheetData = useMemo(() => {
-    if (!workbook || !selectedSheet) {
+    if (!sheetsData || !selectedSheet) {
       return { headers: [] as string[], dataRows: [] as unknown[][] };
     }
-    const ws = workbook.Sheets[selectedSheet];
-    if (!ws) return { headers: [] as string[], dataRows: [] as unknown[][] };
-
-    const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, {
-      header: 1,
-      defval: "",
-    });
-    if (matrix.length === 0) {
+    const matrix = sheetsData[selectedSheet];
+    if (!matrix || matrix.length === 0) {
       return { headers: [] as string[], dataRows: [] as unknown[][] };
     }
 
@@ -309,7 +359,7 @@ export default function ExcelImportModal({
 
     const dataRows = matrix.slice(headerIdx + 1);
     return { headers, dataRows };
-  }, [workbook, selectedSheet]);
+  }, [sheetsData, selectedSheet]);
 
   const effectiveMapping = useMemo(() => {
     if (mapping) return mapping;
@@ -516,15 +566,47 @@ export default function ExcelImportModal({
     setMapping(null);
 
     try {
-      const buffer = await file.arrayBuffer();
-      const wb = XLSX.read(buffer, { type: "array", cellDates: true });
-      if (!wb.SheetNames || wb.SheetNames.length === 0) {
-        setErrorMsg("El archivo no contiene ninguna hoja legible.");
+      const lowerName = file.name.toLowerCase();
+      if (lowerName.endsWith(".xls") && !lowerName.endsWith(".xlsx")) {
+        setErrorMsg(
+          "El formato antiguo .xls no está soportado por seguridad. Abre el archivo en Excel y guárdalo como .xlsx o .csv."
+        );
         return;
       }
-      setWorkbook(wb);
-      setSheetNames(wb.SheetNames);
-      setSelectedSheet(wb.SheetNames[0]);
+
+      if (lowerName.endsWith(".csv")) {
+        const text = await file.text();
+        const matrix = parseCsvToMatrix(text);
+        if (matrix.length === 0) {
+          setErrorMsg("El archivo CSV no contiene filas legibles.");
+          return;
+        }
+        setSheetsData({ CSV: matrix });
+        setSheetNames(["CSV"]);
+        setSelectedSheet("CSV");
+        setFileName(file.name);
+        return;
+      }
+
+      const sheets = await readXlsxFile(file);
+      if (!sheets || sheets.length === 0) {
+        setErrorMsg("El archivo Excel no contiene ninguna hoja legible.");
+        return;
+      }
+
+      const nextData: Record<string, unknown[][]> = {};
+      const nextNames: string[] = [];
+      for (const s of sheets) {
+        const sheetName = s.sheet || `Hoja ${nextNames.length + 1}`;
+        nextNames.push(sheetName);
+        nextData[sheetName] = (s.data || []).map((row) =>
+          row.map((cell) => (cell === null || cell === undefined ? "" : cell))
+        );
+      }
+
+      setSheetsData(nextData);
+      setSheetNames(nextNames);
+      setSelectedSheet(nextNames[0]);
       setFileName(file.name);
     } catch (err) {
       setErrorMsg(
@@ -643,7 +725,7 @@ export default function ExcelImportModal({
               <Upload className="w-5 h-5 text-emerald-400 shrink-0" />
               <div className="text-xs sm:text-sm">
                 <div className="font-bold text-white">
-                  {fileName || "Seleccionar archivo Excel (.xlsx, .xls, .csv)"}
+                  {fileName || "Seleccionar archivo Excel (.xlsx o .csv)"}
                 </div>
                 <div className="text-slate-400">
                   El archivo se lee en tu navegador y se cifra (AES-256) al subir a Supabase.
@@ -655,14 +737,14 @@ export default function ExcelImportModal({
             </span>
             <input
               type="file"
-              accept=".xlsx,.xls,.csv"
+              accept=".xlsx,.csv"
               onChange={handleFileChange}
               className="hidden"
             />
           </label>
 
           {/* Selector de hoja y mapeo */}
-          {workbook && effectiveMapping && (
+          {sheetsData && effectiveMapping && (
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
                 <div>
