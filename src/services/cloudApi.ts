@@ -351,18 +351,14 @@ export const cloudApi = {
     Array<{
       id: string;
       name: string;
-      village: string;
-      phone: string;
-      additionalPhones: Array<{ number: string; label?: string }>;
+      concello: string;
     }>
   > {
     const res = await requestJson<{
       customers: Array<{
         id: string;
         name: string;
-        village: string;
-        phone: string;
-        additionalPhones: Array<{ number: string; label?: string }>;
+        concello: string;
       }>;
     }>(
       `/api/installer/search-customers?q=${encodeURIComponent(query)}`,
@@ -371,10 +367,33 @@ export const cloudApi = {
     return res.customers || [];
   },
 
+  async getInstallerCustomerPreview(customerId: string): Promise<{
+    id: string;
+    name: string;
+    village: string;
+    phone: string;
+    additionalPhones: Array<{ number: string; label?: string }>;
+  } | null> {
+    const res = await requestJson<{
+      customer?: {
+        id: string;
+        name: string;
+        village: string;
+        phone: string;
+        additionalPhones: Array<{ number: string; label?: string }>;
+      };
+    }>(
+      `/api/installer/search-customers?id=${encodeURIComponent(customerId)}`,
+      { cache: "no-store" }
+    );
+    return res.customer || null;
+  },
+
   async saveInstallerLocation(payload: {
     mode: "update_stop" | "new_customer";
     orderId?: string;
     customerId?: string;
+    confirmOverwrite?: boolean;
     customerName: string;
     phone?: string;
     additionalPhones?: Array<{ number: string; label?: string }>;

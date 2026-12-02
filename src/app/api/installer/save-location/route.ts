@@ -14,7 +14,7 @@ import { additionalPhoneSchema } from "@/lib/mappers/satMappers";
 import { extractConcelloFromVillage } from "@/services/galiciaStorage";
 
 const INSTALLER_RL_WINDOW_MS = 10 * 60_000;
-const INSTALLER_RL_MAX = 40;
+const INSTALLER_RL_MAX = 20;
 const installerRateMap = new Map<string, { count: number; resetAt: number }>();
 
 function checkInstallerRateLimit(userId: string): boolean {
@@ -36,6 +36,7 @@ const saveLocationSchema = z.object({
   mode: z.enum(["update_stop", "new_customer"]),
   orderId: z.string().uuid().optional(),
   customerId: z.string().uuid().optional(),
+  confirmOverwrite: z.boolean().optional().default(false),
   customerName: z
     .string()
     .trim()
@@ -219,6 +220,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (!input.confirmOverwrite) {
+      return NextResponse.json(
+        {
+          error:
+            "Se requiere confirmación explícita para actualizar una ficha existente.",
+          code: "CONFIRMATION_REQUIRED",
+        },
+        { status: 409 }
+      );
+    }
+
     const custPatch: Record<string, unknown> = {
       name: input.customerName,
       lat,
@@ -226,15 +238,18 @@ export async function POST(req: NextRequest) {
       gps_verified: true,
       concello,
       village_enc: encryptField(resolvedVillage),
-      phone_enc: encryptField(cleanPhone),
-      phone_hash: phoneHash,
-      additional_phones_enc:
-        cleanExtras.length > 0
-          ? encryptField(JSON.stringify(cleanExtras))
-          : "",
-      additional_phone_hashes: extraHashes,
       updated_at: now,
     };
+    if (cleanPhone.length > 0) {
+      custPatch.phone_enc = encryptField(cleanPhone);
+      custPatch.phone_hash = phoneHash;
+    }
+    if (cleanExtras.length > 0) {
+      custPatch.additional_phones_enc = encryptField(
+        JSON.stringify(cleanExtras)
+      );
+      custPatch.additional_phone_hashes = extraHashes;
+    }
     if (input.equipmentInfo) custPatch.equipment_info = input.equipmentInfo;
     if (input.serialNumber) custPatch.serial_number = input.serialNumber;
 
@@ -285,6 +300,17 @@ export async function POST(req: NextRequest) {
 
   // Modo new_customer: actualizar si seleccionó cliente existente del autocompletado, o crear nuevo
   if (input.customerId) {
+    if (!input.confirmOverwrite) {
+      return NextResponse.json(
+        {
+          error:
+            "Se requiere confirmación explícita para actualizar una ficha existente.",
+          code: "CONFIRMATION_REQUIRED",
+        },
+        { status: 409 }
+      );
+    }
+
     const existingPatch: Record<string, unknown> = {
       name: input.customerName,
       lat,
@@ -292,17 +318,20 @@ export async function POST(req: NextRequest) {
       gps_verified: true,
       concello,
       village_enc: encryptField(resolvedVillage),
-      phone_enc: encryptField(cleanPhone),
-      phone_hash: phoneHash,
-      additional_phones_enc:
-        cleanExtras.length > 0
-          ? encryptField(JSON.stringify(cleanExtras))
-          : "",
-      additional_phone_hashes: extraHashes,
       last_service_type: "Instalación",
       last_service_date: now,
       updated_at: now,
     };
+    if (cleanPhone.length > 0) {
+      existingPatch.phone_enc = encryptField(cleanPhone);
+      existingPatch.phone_hash = phoneHash;
+    }
+    if (cleanExtras.length > 0) {
+      existingPatch.additional_phones_enc = encryptField(
+        JSON.stringify(cleanExtras)
+      );
+      existingPatch.additional_phone_hashes = extraHashes;
+    }
     if (input.equipmentInfo) existingPatch.equipment_info = input.equipmentInfo;
     if (input.serialNumber) existingPatch.serial_number = input.serialNumber;
 

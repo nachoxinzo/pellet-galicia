@@ -310,13 +310,13 @@ function TechTerminalContent() {
     Array<{
       id: string;
       name: string;
-      village: string;
-      phone: string;
-      additionalPhones: AdditionalPhone[];
+      concello: string;
     }>
   >([]);
   const [isSearchingCust, setIsSearchingCust] = useState(false);
+  const [isLoadingCustomerDetail, setIsLoadingCustomerDetail] = useState(false);
   const [showCustSuggestions, setShowCustSuggestions] = useState(false);
+  const [pendingOverwriteConfirm, setPendingOverwriteConfirm] = useState(false);
 
   const syncOfflineQueue = useCallback(async () => {
     const currentQueue = readOfflineQueue();
@@ -745,6 +745,8 @@ function TechTerminalContent() {
     setLocCustomerId(null);
     setLocSuggestions([]);
     setShowCustSuggestions(false);
+    setPendingOverwriteConfirm(false);
+    setIsLoadingCustomerDetail(false);
     if (stopForUpdate) {
       setLocMode("update_stop");
       setLocTargetOrderId(stopForUpdate.id);
@@ -846,6 +848,64 @@ function TechTerminalContent() {
     );
   };
 
+  const executeLocationSave = async (forceAsNewCustomer: boolean) => {
+    if (locLat === null || locLng === null) return;
+
+    const cleanedExtras = locAdditionalPhones
+      .map((ap) => ({
+        number: ap.number.trim(),
+        label: ap.label?.trim() || undefined,
+      }))
+      .filter((ap) => ap.number.length > 0);
+
+    const isUpdatingExisting =
+      !forceAsNewCustomer &&
+      (locMode === "update_stop" || Boolean(locCustomerId));
+
+    setIsSavingLocation(true);
+    setLocError(null);
+    try {
+      const res = await cloudApi.saveInstallerLocation({
+        mode: forceAsNewCustomer ? "new_customer" : locMode,
+        orderId:
+          !forceAsNewCustomer && locMode === "update_stop"
+            ? locTargetOrderId
+            : undefined,
+        customerId:
+          !forceAsNewCustomer && locMode === "new_customer"
+            ? locCustomerId || undefined
+            : undefined,
+        confirmOverwrite: isUpdatingExisting,
+        customerName: locCustomerName.trim(),
+        phone: locPhone.trim(),
+        additionalPhones: cleanedExtras,
+        equipmentInfo: locEquipmentInfo.trim(),
+        serialNumber: locSerialNumber.trim(),
+        village: locVillage.trim(),
+        lat: locLat,
+        lng: locLng,
+      });
+      setPendingOverwriteConfirm(false);
+      setIsLocationModalOpen(false);
+      await loadFromCloud();
+      const msg = isUpdatingExisting
+        ? `Ficha actualizada con la nueva ubicación y equipo (${res.resolvedVillage})`
+        : `Instalación registrada en la nube: ${locCustomerName.trim()}`;
+      setStatusNotice(msg);
+      setTimeout(() => {
+        setStatusNotice((prev) => (prev === msg ? null : prev));
+      }, 4500);
+    } catch (err) {
+      setLocError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo guardar la ubicación y el equipo."
+      );
+    } finally {
+      setIsSavingLocation(false);
+    }
+  };
+
   const handleSaveLocationForm = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocError(null);
@@ -865,48 +925,14 @@ function TechTerminalContent() {
       return;
     }
 
-    const cleanedExtras = locAdditionalPhones
-      .map((ap) => ({
-        number: ap.number.trim(),
-        label: ap.label?.trim() || undefined,
-      }))
-      .filter((ap) => ap.number.length > 0);
-
-    setIsSavingLocation(true);
-    try {
-      const res = await cloudApi.saveInstallerLocation({
-        mode: locMode,
-        orderId: locMode === "update_stop" ? locTargetOrderId : undefined,
-        customerId:
-          locMode === "new_customer" ? locCustomerId || undefined : undefined,
-        customerName: locCustomerName.trim(),
-        phone: locPhone.trim(),
-        additionalPhones: cleanedExtras,
-        equipmentInfo: locEquipmentInfo.trim(),
-        serialNumber: locSerialNumber.trim(),
-        village: locVillage.trim(),
-        lat: locLat,
-        lng: locLng,
-      });
-      setIsLocationModalOpen(false);
-      await loadFromCloud();
-      const msg =
-        locMode === "update_stop" || locCustomerId
-          ? `Ubicación, teléfonos y equipo actualizados (${res.resolvedVillage})`
-          : `Instalación registrada en la nube: ${locCustomerName.trim()}`;
-      setStatusNotice(msg);
-      setTimeout(() => {
-        setStatusNotice((prev) => (prev === msg ? null : prev));
-      }, 4500);
-    } catch (err) {
-      setLocError(
-        err instanceof Error
-          ? err.message
-          : "No se pudo guardar la ubicación y el equipo."
-      );
-    } finally {
-      setIsSavingLocation(false);
+    const targetsExisting =
+      locMode === "update_stop" || Boolean(locCustomerId);
+    if (targetsExisting && !pendingOverwriteConfirm) {
+      setPendingOverwriteConfirm(true);
+      return;
     }
+
+    await executeLocationSave(false);
   };
 
   const currentStop = visibleStops[0] || null;
@@ -1876,6 +1902,7 @@ function TechTerminalContent() {
                     setLocCustomerId(null);
                     setLocSuggestions([]);
                     setShowCustSuggestions(false);
+                    setPendingOverwriteConfirm(false);
                     setLocCustomerName(currentStop.name || "");
                     setLocPhone(currentStop.phone || "");
                     setLocAdditionalPhones(
@@ -1906,6 +1933,7 @@ function TechTerminalContent() {
                     setLocCustomerId(null);
                     setLocSuggestions([]);
                     setShowCustSuggestions(false);
+                    setPendingOverwriteConfirm(false);
                     setLocCustomerName("");
                     setLocPhone("");
                     setLocAdditionalPhones([]);
@@ -1979,6 +2007,7 @@ function TechTerminalContent() {
                   value={locCustomerName}
                   onChange={(e) => {
                     setLocCustomerName(e.target.value);
+                    setPendingOverwriteConfirm(false);
                     if (locCustomerId) setLocCustomerId(null);
                   }}
                   onFocus={() => {
@@ -1988,20 +2017,25 @@ function TechTerminalContent() {
                   }}
                   className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-white outline-none focus:border-amber-500"
                 />
-                {isSearchingCust && (
+                {(isSearchingCust || isLoadingCustomerDetail) && (
                   <span className="text-[11px] text-slate-400 mt-1 block">
-                    Buscando coincidencias en clientes guardados...
+                    {isLoadingCustomerDetail
+                      ? "Cargando datos del cliente seleccionado..."
+                      : "Buscando coincidencias en clientes guardados..."}
                   </span>
                 )}
 
                 {locCustomerId && (
                   <div className="mt-1.5 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300">
                     <span>
-                      Cliente existente cargado (teléfonos y dirección). Solo añade ubicación y nuevo equipo.
+                      Cliente existente cargado. Al guardar te pedirá confirmación antes de modificarlo.
                     </span>
                     <button
                       type="button"
-                      onClick={() => setLocCustomerId(null)}
+                      onClick={() => {
+                        setLocCustomerId(null);
+                        setPendingOverwriteConfirm(false);
+                      }}
                       className="p-0.5 rounded text-emerald-200 hover:text-white shrink-0"
                       title="Desvincular y crear como cliente nuevo"
                     >
@@ -2029,15 +2063,34 @@ function TechTerminalContent() {
                         <button
                           key={c.id}
                           type="button"
-                          onClick={() => {
-                            setLocCustomerId(c.id);
-                            setLocCustomerName(c.name);
-                            setLocPhone(c.phone || "");
-                            setLocAdditionalPhones(
-                              c.additionalPhones ? [...c.additionalPhones] : []
-                            );
-                            if (c.village) setLocVillage(c.village);
+                          disabled={isLoadingCustomerDetail}
+                          onClick={async () => {
                             setShowCustSuggestions(false);
+                            setIsLoadingCustomerDetail(true);
+                            setLocError(null);
+                            try {
+                              const detail =
+                                await cloudApi.getInstallerCustomerPreview(c.id);
+                              if (detail) {
+                                setLocCustomerId(detail.id);
+                                setLocCustomerName(detail.name);
+                                setLocPhone(detail.phone || "");
+                                setLocAdditionalPhones(
+                                  detail.additionalPhones
+                                    ? [...detail.additionalPhones]
+                                    : []
+                                );
+                                if (detail.village) setLocVillage(detail.village);
+                              }
+                            } catch (err) {
+                              setLocError(
+                                err instanceof Error
+                                  ? err.message
+                                  : "No se pudieron cargar los datos del cliente."
+                              );
+                            } finally {
+                              setIsLoadingCustomerDetail(false);
+                            }
                           }}
                           className="w-full text-left p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/[0.06] transition"
                         >
@@ -2045,11 +2098,7 @@ function TechTerminalContent() {
                             {c.name}
                           </div>
                           <div className="text-[11px] text-slate-400 truncate">
-                            {c.village || "Sin dirección"}
-                            {c.phone ? ` · ${c.phone}` : ""}
-                            {c.additionalPhones.length > 0
-                              ? ` (+${c.additionalPhones.length} tlf.)`
-                              : ""}
+                            {c.concello || "Sin concello"} · Pulsa para cargar teléfonos y dirección
                           </div>
                         </button>
                       ))}
@@ -2186,30 +2235,96 @@ function TechTerminalContent() {
               </div>
             )}
 
-            <div className="flex gap-2.5 pt-1">
-              <button
-                type="button"
-                disabled={isSavingLocation}
-                onClick={() => setIsLocationModalOpen(false)}
-                className="w-1/3 min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition"
-              >
-                Cancelar
-              </button>
-              <button
-                type="submit"
-                disabled={isSavingLocation}
-                className="w-2/3 min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition"
-              >
-                {isSavingLocation ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Save className="w-4 h-4" />
-                )}
-                <span>
-                  {isSavingLocation ? "Guardando..." : "Guardar Ubicación"}
-                </span>
-              </button>
-            </div>
+            {pendingOverwriteConfirm ? (
+              <div className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/40 space-y-3">
+                <div className="text-xs text-amber-100 space-y-1">
+                  <div className="font-black text-amber-300 text-sm">
+                    ¿Confirmar actualización de ficha existente?
+                  </div>
+                  <p>
+                    Se guardarán estos cambios sobre{" "}
+                    <strong className="text-white">{locCustomerName}</strong>:
+                  </p>
+                  <ul className="list-disc list-inside text-[11px] text-slate-200 space-y-0.5">
+                    <li>
+                      GPS exacto: {locLat?.toFixed(5)}, {locLng?.toFixed(5)}
+                    </li>
+                    {locSerialNumber.trim() && (
+                      <li>Nº equipo: {locSerialNumber.trim()}</li>
+                    )}
+                    {locEquipmentInfo.trim() && (
+                      <li>Modelo: {locEquipmentInfo.trim()}</li>
+                    )}
+                    {locPhone.trim() && <li>Teléfono: {locPhone.trim()}</li>}
+                  </ul>
+                </div>
+
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingLocation}
+                    onClick={() => executeLocationSave(false)}
+                    className="w-full min-h-[46px] rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+                  >
+                    {isSavingLocation ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <CheckCircle2 className="w-4 h-4" />
+                    )}
+                    <span>
+                      {isSavingLocation
+                        ? "Actualizando ficha..."
+                        : "Sí, actualizar ficha existente"}
+                    </span>
+                  </button>
+
+                  {locMode === "new_customer" && locCustomerId && (
+                    <button
+                      type="button"
+                      disabled={isSavingLocation}
+                      onClick={() => executeLocationSave(true)}
+                      className="w-full min-h-[42px] rounded-xl bg-sky-600/20 hover:bg-sky-600/30 border border-sky-500/40 text-sky-200 font-bold text-xs transition"
+                    >
+                      No sobrescribir · Guardar como cliente nuevo
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={isSavingLocation}
+                    onClick={() => setPendingOverwriteConfirm(false)}
+                    className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition"
+                  >
+                    Volver a editar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex gap-2.5 pt-1">
+                <button
+                  type="button"
+                  disabled={isSavingLocation}
+                  onClick={() => setIsLocationModalOpen(false)}
+                  className="w-1/3 min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingLocation}
+                  className="w-2/3 min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition"
+                >
+                  {isSavingLocation ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>
+                    {isSavingLocation ? "Guardando..." : "Guardar Ubicación"}
+                  </span>
+                </button>
+              </div>
+            )}
           </form>
         </div>
       )}
