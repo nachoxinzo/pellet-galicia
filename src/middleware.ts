@@ -93,9 +93,10 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(loginUrl);
   }
 
-  // Comprobar perfil activo y rol para rutas sensibles de UI (/admin, /tecnico, /reparto)
+  // Comprobar perfil activo y rol para rutas sensibles de UI (/admin, /instalador, /tecnico, /reparto)
   if (
     pathname.startsWith("/admin") ||
+    pathname.startsWith("/instalador") ||
     pathname.startsWith("/tecnico") ||
     pathname.startsWith("/reparto")
   ) {
@@ -113,9 +114,9 @@ export async function middleware(request: NextRequest) {
     }
 
     if (pathname.startsWith("/admin") && profile.role !== "admin") {
-      const techUrl = request.nextUrl.clone();
-      techUrl.pathname = "/tecnico";
-      return NextResponse.redirect(techUrl);
+      const installerUrl = request.nextUrl.clone();
+      installerUrl.pathname = "/instalador";
+      return NextResponse.redirect(installerUrl);
     }
   }
 

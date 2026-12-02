@@ -137,7 +137,7 @@ function SetPasswordContent() {
       const meRes = await fetch("/api/auth/me", { cache: "no-store" });
       if (meRes.ok) {
         const { profile } = await meRes.json();
-        router.replace(profile?.role === "admin" ? "/admin" : "/tecnico");
+        router.replace(profile?.role === "admin" ? "/admin" : "/instalador");
       } else {
         router.replace("/login");
       }

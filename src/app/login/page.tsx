@@ -23,7 +23,9 @@ function sanitizeNextPath(raw: string | null): string | null {
   ) {
     return null;
   }
-  return /^\/(admin|tecnico|reparto)(\/|$|\?)/.test(trimmed) ? trimmed : null;
+  return /^\/(admin|instalador|tecnico|reparto)(\/|$|\?)/.test(trimmed)
+    ? trimmed
+    : null;
 }
 
 function LoginFormContent() {
@@ -76,12 +78,12 @@ function LoginFormContent() {
 
       if (nextPath) {
         if (nextPath.startsWith("/admin") && profile.role !== "admin") {
-          router.replace("/tecnico");
+          router.replace("/instalador");
         } else {
           router.replace(nextPath);
         }
       } else {
-        router.replace(profile.role === "admin" ? "/admin" : "/tecnico");
+        router.replace(profile.role === "admin" ? "/admin" : "/instalador");
       }
       router.refresh();
     } catch (err) {

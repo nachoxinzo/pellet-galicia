@@ -838,7 +838,7 @@ export default function CustomerOrdersTab({
   };
 
   const handleOpenInTechPanel = () => {
-    window.open("/tecnico", "_blank");
+    window.open("/instalador", "_blank", "noopener,noreferrer");
   };
 
   const pendingOrders = orders.filter(
@@ -951,7 +951,7 @@ export default function CustomerOrdersTab({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Abrir en Panel Técnico</span>
+              <span>Abrir en Panel Instalador</span>
             </button>
             {onNavigateToPlanner && (
               <button
@@ -1578,7 +1578,7 @@ export default function CustomerOrdersTab({
 
               <div>
                 <label className="block text-xs font-medium text-slate-300 mb-1">
-                  Técnico asignado (opcional)
+                  Instalador asignado (opcional)
                 </label>
                 <select
                   value={assignedTechId || ""}
@@ -1586,7 +1586,7 @@ export default function CustomerOrdersTab({
                   className="w-full h-11 px-3.5 text-sm bg-slate-950/60 border border-white/[0.08] rounded-xl text-slate-200 outline-none focus:border-amber-500"
                 >
                   <option value="">
-                    Cualquier técnico disponible (compartido)
+                    Cualquier instalador disponible (compartido)
                   </option>
                   {technicians.map((tech) => (
                     <option key={tech.id} value={tech.id}>

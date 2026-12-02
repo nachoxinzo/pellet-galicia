@@ -34,6 +34,7 @@ export interface UserProfile {
   fullName: string;
   role: UserRole;
   isActive: boolean;
+  isOwner?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

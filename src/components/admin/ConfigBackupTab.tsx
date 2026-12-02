@@ -369,6 +369,7 @@ export default function ConfigBackupTab({
     ? Math.min(100, Math.round(storageStats.usage_ratio * 100))
     : 0;
 
+  const isOwner = Boolean(currentProfile?.isOwner);
   const adminCount = users.filter((u) => u.role === "admin" && u.isActive).length;
   const techCount = users.filter((u) => u.role === "tecnico" && u.isActive).length;
 
@@ -477,7 +478,7 @@ export default function ConfigBackupTab({
         </div>
       </div>
 
-      {/* 2. EQUIPO Y PERMISOS (3 ADMINS · 2 TÉCNICOS) */}
+      {/* 2. EQUIPO Y PERMISOS */}
       <div className="bg-slate-900/65 backdrop-blur-md border border-white/[0.08] p-6 rounded-3xl shadow-xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3">
           <div className="flex items-center gap-2.5">
@@ -489,10 +490,15 @@ export default function ConfigBackupTab({
                 Equipo y Control de Accesos (RLS)
               </h2>
               <p className="text-xs text-slate-400">
-                Activos: {adminCount} administradores · {techCount} técnicos en calle
+                Activos: {adminCount} administradores · {techCount} instaladores en calle
               </p>
             </div>
           </div>
+          {!isOwner && (
+            <span className="text-[11px] font-semibold px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/[0.08]">
+              Solo lectura · Gestión reservada al propietario
+            </span>
+          )}
         </div>
 
         {/* Lista de usuarios */}
@@ -513,6 +519,11 @@ export default function ConfigBackupTab({
                     <strong className="text-white text-sm">
                       {u.fullName || u.email}
                     </strong>
+                    {u.isOwner && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">
+                        Propietario
+                      </span>
+                    )}
                     {isSelf && (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-bold">
                         Tú
@@ -528,19 +539,25 @@ export default function ConfigBackupTab({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <select
-                    value={u.role}
-                    disabled={isSelf || updatingUserId === u.id}
-                    onChange={(e) =>
-                      handleChangeUserRole(u, e.target.value as UserRole)
-                    }
-                    className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-xs font-bold text-slate-200 disabled:opacity-50"
-                  >
-                    <option value="admin">Admin</option>
-                    <option value="tecnico">Técnico</option>
-                  </select>
+                  {isOwner ? (
+                    <select
+                      value={u.role}
+                      disabled={isSelf || updatingUserId === u.id}
+                      onChange={(e) =>
+                        handleChangeUserRole(u, e.target.value as UserRole)
+                      }
+                      className="px-2.5 py-1.5 rounded-xl bg-slate-900 border border-white/[0.08] text-xs font-bold text-slate-200 disabled:opacity-50"
+                    >
+                      <option value="admin">Admin</option>
+                      <option value="tecnico">Instalador</option>
+                    </select>
+                  ) : (
+                    <span className="px-2.5 py-1 rounded-xl bg-slate-900 border border-white/[0.08] text-xs font-bold text-slate-300">
+                      {u.role === "admin" ? "Admin" : "Instalador"}
+                    </span>
+                  )}
 
-                  {!isSelf && canManageAuthUsers && (
+                  {isOwner && !isSelf && canManageAuthUsers && (
                     <button
                       type="button"
                       disabled={updatingUserId === u.id}
@@ -561,7 +578,7 @@ export default function ConfigBackupTab({
                     </button>
                   )}
 
-                  {!isSelf && (
+                  {isOwner && !isSelf && (
                     <button
                       type="button"
                       disabled={updatingUserId === u.id}
@@ -587,7 +604,7 @@ export default function ConfigBackupTab({
                   )}
                 </div>
 
-                {resetPasswordUserId === u.id && (
+                {isOwner && resetPasswordUserId === u.id && (
                   <div className="w-full pt-2 mt-1 border-t border-white/[0.06] flex flex-wrap items-center gap-2">
                     <input
                       type="password"
@@ -622,8 +639,12 @@ export default function ConfigBackupTab({
           })}
         </div>
 
-        {/* Alta / Invitación de nuevo miembro */}
-        {canManageAuthUsers ? (
+        {/* Alta / Invitación de nuevo miembro (solo propietario) */}
+        {!isOwner ? (
+          <div className="p-3.5 rounded-2xl bg-slate-950/60 border border-white/[0.06] text-xs text-slate-400">
+            La creación de nuevos usuarios, cambios de rol y revocación de accesos están reservados exclusivamente al propietario principal (<strong className="text-slate-200">nachoxinzo1@gmail.com</strong>).
+          </div>
+        ) : canManageAuthUsers ? (
           <form
             onSubmit={handleCreateUser}
             className="p-4 rounded-2xl bg-slate-950/60 border border-white/[0.07] space-y-3"
@@ -704,7 +725,7 @@ export default function ConfigBackupTab({
                   onChange={(e) => setNewUserRole(e.target.value as UserRole)}
                   className="px-2.5 py-2 text-xs bg-slate-900 border border-white/[0.08] rounded-xl text-white font-bold"
                 >
-                  <option value="tecnico">Técnico</option>
+                  <option value="tecnico">Instalador</option>
                   <option value="admin">Admin</option>
                 </select>
                 <button

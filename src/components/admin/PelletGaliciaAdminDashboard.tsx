@@ -502,13 +502,13 @@ export default function PelletGaliciaAdminDashboard() {
 
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="/tecnico"
+            href="/instalador"
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-amber-400 border border-amber-500/30 font-bold text-xs transition"
           >
             <span>
-              Abrir Terminal Técnico
+              Abrir Terminal Instalador
               {pendingOrders.length > 0 ? ` (${pendingOrders.length})` : ""}
             </span>
             <ExternalLink className="w-3.5 h-3.5" />

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
   requireAuthSession,
+  requireOwnerSession,
+  isOwnerProfile,
   createSupabaseAdminClient,
   logAuditEvent,
   mapDbErrorToResponse,
@@ -33,7 +35,7 @@ export async function GET() {
 
   const { data, error } = await auth.supabase
     .from("profiles")
-    .select("id, email, full_name, role, is_active, created_at, updated_at")
+    .select("*")
     .order("role", { ascending: true })
     .order("created_at", { ascending: true });
 
@@ -47,13 +49,17 @@ export async function GET() {
     fullName: row.full_name,
     role: row.role,
     isActive: row.is_active,
+    isOwner: isOwnerProfile(row),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
 
   return NextResponse.json({
     users,
-    canManageAuthUsers: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
+    canManageUsers: Boolean(auth.profile.isOwner),
+    canManageAuthUsers:
+      Boolean(auth.profile.isOwner) &&
+      Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
   });
 }
 
@@ -93,7 +99,7 @@ function resolveTrustedSiteOrigin(req: NextRequest): string | null {
 }
 
 export async function POST(req: NextRequest) {
-  const auth = await requireAuthSession(["admin"]);
+  const auth = await requireOwnerSession();
   if (!auth.ok) return auth.response;
 
   if (!checkAdminUserRateLimit(auth.profile.id)) {

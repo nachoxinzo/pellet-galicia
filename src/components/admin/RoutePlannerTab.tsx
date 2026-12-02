@@ -479,7 +479,7 @@ export default function RoutePlannerTab({
   );
 
   const baseUrl = typeof window !== "undefined" ? window.location.origin : "";
-  const techTerminalUrl = `${baseUrl}/tecnico`;
+  const techTerminalUrl = `${baseUrl}/instalador`;
   const gmapsMultiStopUrl = activeTrip
     ? buildGoogleMapsMultiStopUrl(
         config.warehouseCoordinates,
@@ -1257,11 +1257,11 @@ export default function RoutePlannerTab({
                 </div>
                 <div>
                   <h3 className="font-black text-base">
-                    Acceso al Turno del Técnico (Nube Cifrada)
+                    Acceso al Turno del Instalador (Nube Cifrada)
                   </h3>
                   <p className="text-xs text-slate-400">
                     Turno #{activeTrip?.tripNumber || 1} •{" "}
-                    {activeTrip?.totalStops} avisos •{" "}
+                    {activeTrip?.totalStops} paradas •{" "}
                     {formatHoursMinutes(activeTrip?.totalWorkdayMinutes || 0)}
                   </p>
                 </div>
@@ -1283,7 +1283,7 @@ export default function RoutePlannerTab({
                 includeMargin={true}
               />
               <p className="text-[11px] font-bold text-slate-800 mt-2 text-center">
-                Escanea con la cámara del móvil para abrir en /tecnico
+                Escanea con la cámara del móvil para abrir en /instalador
               </p>
             </div>
 
@@ -1327,8 +1327,8 @@ export default function RoutePlannerTab({
             <div className="flex items-start gap-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs">
               <ShieldCheck className="w-4 h-4 shrink-0 mt-0.5" />
               <span>
-                <strong>Privacidad Cero-Fugas:</strong> Ningún dato de cliente viaja en el enlace ni en el código QR. El técnico ve solo su turno al abrir{" "}
-                <code className="font-mono">/tecnico</code> con su sesión iniciada.
+                <strong>Privacidad Cero-Fugas:</strong> Ningún dato de cliente viaja en el enlace ni en el código QR. El instalador ve solo las instalaciones activas al abrir{" "}
+                <code className="font-mono">/instalador</code> con su sesión iniciada.
               </span>
             </div>
 
@@ -1337,13 +1337,13 @@ export default function RoutePlannerTab({
                 type="button"
                 onClick={() => {
                   const text = encodeURIComponent(
-                    `🛠️ Hoja de Ruta SATRuta (Turno #${
+                    `🛠️ Hoja de Ruta Instalador SATRuta (Turno #${
                       activeTrip?.tripNumber || 1
                     }):\n` +
-                      `📋 ${activeTrip?.totalStops} avisos (${formatHoursMinutes(
+                      `📋 ${activeTrip?.totalStops} paradas (${formatHoursMinutes(
                         activeTrip?.totalWorkdayMinutes || 0
                       )} est.).\n\n` +
-                      `1️⃣ Abre la terminal de técnico:\n${techTerminalUrl}\n\n` +
+                      `1️⃣ Abre la terminal de instalador:\n${techTerminalUrl}\n\n` +
                       (gmapsMultiStopUrl
                         ? `2️⃣ Google Maps Multi-Parada:\n${gmapsMultiStopUrl}`
                         : "")
@@ -1357,7 +1357,7 @@ export default function RoutePlannerTab({
                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition shadow-lg shadow-emerald-600/20"
               >
                 <MessageCircle className="w-4 h-4" />
-                Enviar por WhatsApp al Técnico
+                Enviar por WhatsApp al Instalador
               </button>
 
               <div className="flex gap-2">
@@ -1376,7 +1376,7 @@ export default function RoutePlannerTab({
                     <Copy className="w-4 h-4 text-amber-400" />
                   )}
                   <span>
-                    {copiedLink ? "¡Enlace Copiado!" : "Copiar Enlace /tecnico"}
+                    {copiedLink ? "¡Enlace Copiado!" : "Copiar Enlace /instalador"}
                   </span>
                 </button>
 

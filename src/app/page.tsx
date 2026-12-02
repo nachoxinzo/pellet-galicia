@@ -83,9 +83,9 @@ export default function HomePage() {
             </div>
           </Link>
 
-          {/* Técnico en Campo */}
+          {/* Instalador en Campo */}
           <Link
-            href="/tecnico"
+            href="/instalador"
             className="group block p-7 rounded-3xl bg-slate-900/70 backdrop-blur-md border border-white/[0.08] hover:border-sky-500/60 transition-all duration-200 shadow-xl hover:shadow-2xl hover:shadow-sky-500/10 relative overflow-hidden"
           >
             <div className="space-y-4">
@@ -97,22 +97,22 @@ export default function HomePage() {
                   Terminal Móvil de Campo
                 </span>
                 <h3 className="text-2xl font-black text-white flex items-center justify-between">
-                  <span>Modo Técnico</span>
+                  <span>Modo Instalador</span>
                   <ArrowRight className="w-5 h-5 text-slate-500 group-hover:text-sky-400 group-hover:translate-x-1 transition" />
                 </h3>
               </div>
               <p className="text-xs text-slate-400 leading-relaxed">
-                Sincronización automática de avisos activos asignados al turno, navegación GPS directa, registro de tiempos y cobros con cola offline automática sin cobertura.
+                Ruta sincronizada exclusivamente con partes de Instalación, captura GPS exacta en obra (nombre + nº equipo) y cierre con cola offline sin cobertura.
               </p>
               <div className="pt-2 flex flex-wrap gap-2 text-[10px] font-bold text-slate-300">
                 <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/[0.08]">
-                  Solo Turno Activo
+                  Solo Instalaciones
+                </span>
+                <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/[0.08]">
+                  Captura GPS + Equipo
                 </span>
                 <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/[0.08]">
                   Offline Seguro
-                </span>
-                <span className="px-2.5 py-1 rounded-full bg-slate-800/80 border border-white/[0.08]">
-                  Cierre Instantáneo
                 </span>
               </div>
             </div>

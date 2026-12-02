@@ -20,6 +20,7 @@ export async function GET() {
       .select(
         "*, customer:customers(*), assigned_tech:profiles!service_orders_assigned_tech_id_fkey(id, full_name, email)"
       )
+      .eq("service_type", "Instalación")
       .in("status", ["Pendiente", "En Ruta"])
       .eq("needs_parts", false)
       .order("priority", { ascending: false })

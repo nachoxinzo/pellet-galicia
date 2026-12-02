@@ -66,6 +66,23 @@ export type AuthSessionResult =
       response: NextResponse;
     };
 
+const PRIMARY_OWNER_EMAIL = (
+  process.env.OWNER_EMAIL || "nachoxinzo1@gmail.com"
+)
+  .trim()
+  .toLowerCase();
+
+export function isOwnerProfile(row: {
+  email?: string | null;
+  is_owner?: boolean | null;
+  role?: string | null;
+  is_active?: boolean | null;
+}): boolean {
+  if (!row.is_active || row.role !== "admin") return false;
+  if (row.is_owner === true) return true;
+  return (row.email || "").trim().toLowerCase() === PRIMARY_OWNER_EMAIL;
+}
+
 export async function requireAuthSession(
   allowedRoles?: UserRole[]
 ): Promise<AuthSessionResult> {
@@ -87,7 +104,7 @@ export async function requireAuthSession(
 
   const { data: profileRow, error: profileError } = await supabase
     .from("profiles")
-    .select("id, email, full_name, role, is_active, created_at, updated_at")
+    .select("*")
     .eq("id", user.id)
     .single();
 
@@ -128,11 +145,33 @@ export async function requireAuthSession(
     fullName: profileRow.full_name,
     role,
     isActive: profileRow.is_active,
+    isOwner: isOwnerProfile(profileRow),
     createdAt: profileRow.created_at,
     updatedAt: profileRow.updated_at,
   };
 
   return { ok: true, supabase, user, profile };
+}
+
+export async function requireOwnerSession(): Promise<AuthSessionResult> {
+  const auth = await requireAuthSession(["admin"]);
+  if (!auth.ok) return auth;
+
+  if (!auth.profile.isOwner) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error:
+            "Solo el propietario principal (nachoxinzo1@gmail.com) puede crear usuarios o modificar roles y accesos.",
+          code: "FORBIDDEN",
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return auth;
 }
 
 export async function logAuditEvent(

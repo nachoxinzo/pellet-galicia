@@ -347,6 +347,28 @@ export const cloudApi = {
     );
   },
 
+  async saveInstallerLocation(payload: {
+    mode: "update_stop" | "new_customer";
+    orderId?: string;
+    customerName: string;
+    equipmentInfo?: string;
+    serialNumber?: string;
+    village?: string;
+    lat: number;
+    lng: number;
+  }): Promise<{
+    ok: boolean;
+    customerId: string;
+    resolvedVillage: string;
+    lat: number;
+    lng: number;
+  }> {
+    return requestJson("/api/installer/save-location", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+
   async importExcelBatch(
     rows: Array<{
       name: string;

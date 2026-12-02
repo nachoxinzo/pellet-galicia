@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import {
-  requireAuthSession,
+  requireOwnerSession,
   createSupabaseAdminClient,
   logAuditEvent,
   mapDbErrorToResponse,
@@ -21,7 +21,7 @@ export async function PATCH(
   req: NextRequest,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAuthSession(["admin"]);
+  const auth = await requireOwnerSession();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;

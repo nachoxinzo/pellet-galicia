@@ -48,6 +48,9 @@ import {
   ArrowUpCircle,
   Calendar,
   PackageSearch,
+  LocateFixed,
+  Save,
+  X,
 } from "lucide-react";
 
 const CLOUD_CACHE_KEY = "satruta_cloud_tech_cache_v1";
@@ -277,6 +280,25 @@ function TechTerminalContent() {
   const [partsStop, setPartsStop] = useState<EphemeralStop | null>(null);
   const [partsNoteInput, setPartsNoteInput] = useState<string>("");
   const [isSubmittingParts, setIsSubmittingParts] = useState(false);
+
+  // Modal de Guardar Ubicación + Nombre + Nº de Equipo (Instalador en obra)
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
+  const [locMode, setLocMode] = useState<"update_stop" | "new_customer">(
+    "new_customer"
+  );
+  const [locTargetOrderId, setLocTargetOrderId] = useState<string | undefined>(
+    undefined
+  );
+  const [locCustomerName, setLocCustomerName] = useState("");
+  const [locEquipmentInfo, setLocEquipmentInfo] = useState("");
+  const [locSerialNumber, setLocSerialNumber] = useState("");
+  const [locVillage, setLocVillage] = useState("");
+  const [locLat, setLocLat] = useState<number | null>(null);
+  const [locLng, setLocLng] = useState<number | null>(null);
+  const [locAccuracyM, setLocAccuracyM] = useState<number | null>(null);
+  const [isCapturingGps, setIsCapturingGps] = useState(false);
+  const [locError, setLocError] = useState<string | null>(null);
+  const [isSavingLocation, setIsSavingLocation] = useState(false);
 
   const syncOfflineQueue = useCallback(async () => {
     const currentQueue = readOfflineQueue();
@@ -689,14 +711,121 @@ function TechTerminalContent() {
 
   const handleOpenMultiStopRoute = () => {
     if (multiStopGoogleMapsUrl) {
-      window.open(multiStopGoogleMapsUrl, "_blank");
+      window.open(multiStopGoogleMapsUrl, "_blank", "noopener,noreferrer");
     }
   };
 
   const handleReturnToWarehouse = () => {
     const wh = config.warehouseCoordinates;
     const url = `https://www.google.com/maps/dir/?api=1&destination=${wh.lat.toFixed(6)},${wh.lng.toFixed(6)}&travelmode=driving`;
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const openLocationModal = (stopForUpdate: EphemeralStop | null) => {
+    setLocError(null);
+    setLocAccuracyM(null);
+    if (stopForUpdate) {
+      setLocMode("update_stop");
+      setLocTargetOrderId(stopForUpdate.id);
+      setLocCustomerName(stopForUpdate.name || "");
+      setLocEquipmentInfo(stopForUpdate.equipmentInfo || "");
+      setLocSerialNumber(stopForUpdate.serialNumber || "");
+      setLocVillage(stopForUpdate.village || "");
+      setLocLat(stopForUpdate.lat);
+      setLocLng(stopForUpdate.lng);
+    } else {
+      setLocMode("new_customer");
+      setLocTargetOrderId(undefined);
+      setLocCustomerName("");
+      setLocEquipmentInfo("");
+      setLocSerialNumber("");
+      setLocVillage("");
+      setLocLat(null);
+      setLocLng(null);
+    }
+    setIsLocationModalOpen(true);
+  };
+
+  const handleCaptureGps = () => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocError("Tu dispositivo/navegador no admite geolocalización GPS.");
+      return;
+    }
+    setLocError(null);
+    setIsCapturingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocLat(Number(pos.coords.latitude.toFixed(6)));
+        setLocLng(Number(pos.coords.longitude.toFixed(6)));
+        setLocAccuracyM(Math.round(pos.coords.accuracy));
+        setIsCapturingGps(false);
+      },
+      (err) => {
+        setIsCapturingGps(false);
+        if (err.code === err.PERMISSION_DENIED) {
+          setLocError(
+            "Permiso de ubicación denegado. Activa el GPS para este navegador."
+          );
+        } else {
+          setLocError(
+            "No se pudo obtener la posición GPS. Sal al exterior o inténtalo de nuevo."
+          );
+        }
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 }
+    );
+  };
+
+  const handleSaveLocationForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLocError(null);
+
+    if (!locCustomerName.trim() || locCustomerName.trim().length < 2) {
+      setLocError("Introduce el nombre del cliente.");
+      return;
+    }
+    if (locLat === null || locLng === null) {
+      setLocError("Pulsa 'Capturar Ubicación GPS' antes de guardar.");
+      return;
+    }
+    if (!isOnline) {
+      setLocError(
+        "Necesitas cobertura de red para guardar nuevas ubicaciones en la nube."
+      );
+      return;
+    }
+
+    setIsSavingLocation(true);
+    try {
+      const res = await cloudApi.saveInstallerLocation({
+        mode: locMode,
+        orderId: locMode === "update_stop" ? locTargetOrderId : undefined,
+        customerName: locCustomerName.trim(),
+        equipmentInfo: locEquipmentInfo.trim(),
+        serialNumber: locSerialNumber.trim(),
+        village: locVillage.trim(),
+        lat: locLat,
+        lng: locLng,
+      });
+      setIsLocationModalOpen(false);
+      await loadFromCloud();
+      const msg =
+        locMode === "update_stop"
+          ? `Ubicación y equipo actualizados (${res.resolvedVillage})`
+          : `Instalación registrada en la nube: ${locCustomerName.trim()}`;
+      setStatusNotice(msg);
+      setTimeout(() => {
+        setStatusNotice((prev) => (prev === msg ? null : prev));
+      }, 4500);
+    } catch (err) {
+      setLocError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo guardar la ubicación y el equipo."
+      );
+    } finally {
+      setIsSavingLocation(false);
+    }
   };
 
   const currentStop = visibleStops[0] || null;
@@ -778,7 +907,7 @@ function TechTerminalContent() {
             />
             <div className="min-w-0">
               <h1 className="text-xs font-bold uppercase tracking-wider text-amber-400 truncate">
-                F. Gregorio · Técnico
+                F. Gregorio · Instalador
               </h1>
               {profile && (
                 <span className="text-[11px] text-slate-400 block truncate">
@@ -875,6 +1004,15 @@ function TechTerminalContent() {
         )}
 
         {/* BOTÓN RUTA COMPLETA GOOGLE MAPS */}
+        <button
+          type="button"
+          onClick={() => openLocationModal(currentStop)}
+          className="w-full min-h-[46px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-amber-500/20 active:scale-[0.98] transition"
+        >
+          <LocateFixed className="w-4 h-4 shrink-0" />
+          <span>Guardar Ubicación + Nombre y Nº Equipo</span>
+        </button>
+
         {visibleStops.length > 0 && (
           <button
             type="button"
@@ -883,7 +1021,7 @@ function TechTerminalContent() {
           >
             <Map className="w-5 h-5 shrink-0" />
             <span>
-              Abrir Ruta Completa en Google Maps ({visibleStops.length})
+              Abrir Ruta de Instalaciones en Maps ({visibleStops.length})
             </span>
           </button>
         )}
@@ -901,17 +1039,17 @@ function TechTerminalContent() {
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                 {stats.completedCount > 0
                   ? "Jornada al día"
-                  : "Terminal de Técnico"}
+                  : "Terminal de Instalador"}
               </span>
               <h2 className="text-2xl font-black text-white">
                 {stats.completedCount > 0
-                  ? "Avisos Cerrados y Sincronizados"
-                  : "Sin avisos pendientes"}
+                  ? "Instalaciones Cerradas y Sincronizadas"
+                  : "Sin instalaciones pendientes"}
               </h2>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
                 {stats.completedCount > 0
-                  ? "Todos tus partes cerrados están actualizados en tiempo real en la nube para el despacho."
-                  : "No tienes averías ni revisiones pendientes asignadas ahora mismo. Pulsa actualizar si oficina acaba de grabar un aviso."}
+                  ? "Todas tus instalaciones cerradas están actualizadas en tiempo real en la nube."
+                  : "Solo aparecen en esta ruta los partes guardados como Instalación. También puedes usar el botón superior para registrar una ubicación y nº de equipo en obra."}
               </p>
             </div>
 
@@ -1214,24 +1352,33 @@ function TechTerminalContent() {
                     <span>Parte Finalizado</span>
                   </button>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openLocationModal(currentStop)}
+                      className="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 font-bold text-xs flex items-center justify-center gap-1.5 transition"
+                    >
+                      <LocateFixed className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Fijar GPS / Equipo</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => {
                         setPartsStop(currentStop);
                         setPartsNoteInput("");
                       }}
-                      className="w-full py-2.5 px-3 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/35 font-bold text-xs flex items-center justify-center gap-2 transition"
+                      className="w-full py-2.5 px-3 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-300 border border-orange-500/35 font-bold text-xs flex items-center justify-center gap-1.5 transition"
                     >
                       <PackageSearch className="w-4 h-4 text-orange-400 shrink-0" />
-                      <span>Falta repuesto / Pieza</span>
+                      <span>Falta pieza</span>
                     </button>
 
                     {visibleStops.length > 1 && (
                       <button
                         type="button"
                         onClick={handleSkipCurrentStop}
-                        className="w-full py-2.5 px-3 rounded-xl bg-slate-800/75 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border border-white/[0.08] font-semibold text-xs flex items-center justify-center gap-2 transition"
+                        className="w-full py-2.5 px-3 rounded-xl bg-slate-800/75 hover:bg-slate-800 text-slate-300 hover:text-amber-300 border border-white/[0.08] font-semibold text-xs flex items-center justify-center gap-1.5 transition"
                       >
                         <SkipForward className="w-4 h-4 text-amber-400 shrink-0" />
                         <span>Saltar parada</span>
@@ -1603,11 +1750,222 @@ function TechTerminalContent() {
         </div>
       )}
 
+      {/* MODAL GUARDAR UBICACIÓN + NOMBRE + Nº DE EQUIPO */}
+      {isLocationModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Guardar ubicación y equipo instalado"
+        >
+          <form
+            onSubmit={handleSaveLocationForm}
+            className="w-full max-w-md bg-slate-900 border border-amber-500/30 rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                  <LocateFixed className="w-5 h-5 text-amber-400" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-white">
+                    Guardar Ubicación y Equipo
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    Registra las coordenadas exactas, nombre y nº de equipo
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsLocationModalOpen(false)}
+                className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {currentStop && (
+              <div className="grid grid-cols-2 gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-white/[0.08] text-xs font-bold">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocMode("update_stop");
+                    setLocTargetOrderId(currentStop.id);
+                    setLocCustomerName(currentStop.name || "");
+                    setLocEquipmentInfo(currentStop.equipmentInfo || "");
+                    setLocSerialNumber(currentStop.serialNumber || "");
+                    setLocVillage(currentStop.village || "");
+                    setLocLat(currentStop.lat);
+                    setLocLng(currentStop.lng);
+                    setLocError(null);
+                  }}
+                  className={`py-2 px-2.5 rounded-lg transition ${
+                    locMode === "update_stop"
+                      ? "bg-amber-500 text-slate-950"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  Esta parada (#1)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocMode("new_customer");
+                    setLocTargetOrderId(undefined);
+                    setLocCustomerName("");
+                    setLocEquipmentInfo("");
+                    setLocSerialNumber("");
+                    setLocVillage("");
+                    setLocLat(null);
+                    setLocLng(null);
+                    setLocError(null);
+                  }}
+                  className={`py-2 px-2.5 rounded-lg transition ${
+                    locMode === "new_customer"
+                      ? "bg-amber-500 text-slate-950"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                >
+                  Nuevo cliente
+                </button>
+              </div>
+            )}
+
+            {/* Captura de GPS */}
+            <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-white/[0.08] space-y-2.5">
+              <button
+                type="button"
+                onClick={handleCaptureGps}
+                disabled={isCapturingGps}
+                className="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-600/20 transition"
+              >
+                {isCapturingGps ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <MapPin className="w-4 h-4" />
+                )}
+                <span>
+                  {isCapturingGps
+                    ? "Obteniendo señal GPS..."
+                    : locLat !== null
+                    ? "Actualizar con mi GPS actual"
+                    : "Capturar mi Ubicación GPS actual"}
+                </span>
+              </button>
+
+              {locLat !== null && locLng !== null ? (
+                <div className="flex items-center justify-between text-[11px] font-mono text-emerald-300 bg-emerald-500/10 border border-emerald-500/25 px-3 py-1.5 rounded-lg">
+                  <span>
+                    GPS: {locLat.toFixed(6)}, {locLng.toFixed(6)}
+                  </span>
+                  {locAccuracyM !== null && (
+                    <span className="text-emerald-400 font-bold">
+                      ±{locAccuracyM} m
+                    </span>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-400 text-center">
+                  Pulsa el botón estando en la casa/obra para fijar las coordenadas.
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Nombre del cliente *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ej. Manuel García López"
+                  value={locCustomerName}
+                  onChange={(e) => setLocCustomerName(e.target.value)}
+                  className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-white outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Nº de equipo / Nº de serie
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. SN-4829104 / Sima / Código máquina"
+                  value={locSerialNumber}
+                  onChange={(e) => setLocSerialNumber(e.target.value)}
+                  className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-amber-200 font-mono outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Modelo / Equipo (opcional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Caldera Domusa / Estufa Giusy..."
+                  value={locEquipmentInfo}
+                  onChange={(e) => setLocEquipmentInfo(e.target.value)}
+                  className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-white outline-none focus:border-amber-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Aldea / Dirección (opcional, se calcula con GPS si la dejas vacía)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Ej. Lugar A Pena 4, Xinzo de Limia"
+                  value={locVillage}
+                  onChange={(e) => setLocVillage(e.target.value)}
+                  className="w-full h-10 px-3.5 text-xs bg-slate-950/70 border border-white/[0.1] rounded-xl text-slate-200 outline-none focus:border-amber-500"
+                />
+              </div>
+            </div>
+
+            {locError && (
+              <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/35 text-xs text-rose-200">
+                {locError}
+              </div>
+            )}
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={isSavingLocation}
+                onClick={() => setIsLocationModalOpen(false)}
+                className="w-1/3 min-h-[48px] rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingLocation}
+                className="w-2/3 min-h-[48px] rounded-2xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 transition"
+              >
+                {isSavingLocation ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>
+                  {isSavingLocation ? "Guardando..." : "Guardar Ubicación"}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* PIE DE PÁGINA */}
       <footer className="text-center text-xs text-slate-500 px-4 pt-3 border-t border-white/[0.06]">
         <span className="flex items-center justify-center gap-1.5 font-medium">
           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-          SATRuta Técnico · Nube Cifrada UE + Cola Offline
+          SATRuta Instalador · Nube Cifrada UE + Cola Offline
         </span>
       </footer>
     </div>
@@ -1620,7 +1978,7 @@ export default function FieldTechTerminal() {
       fallback={
         <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
           <span className="text-sm text-slate-400">
-            Cargando terminal técnica...
+            Cargando terminal de instalador...
           </span>
         </div>
       }
