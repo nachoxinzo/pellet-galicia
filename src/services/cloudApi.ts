@@ -347,10 +347,37 @@ export const cloudApi = {
     );
   },
 
+  async searchInstallerCustomers(query: string): Promise<
+    Array<{
+      id: string;
+      name: string;
+      village: string;
+      phone: string;
+      additionalPhones: Array<{ number: string; label?: string }>;
+    }>
+  > {
+    const res = await requestJson<{
+      customers: Array<{
+        id: string;
+        name: string;
+        village: string;
+        phone: string;
+        additionalPhones: Array<{ number: string; label?: string }>;
+      }>;
+    }>(
+      `/api/installer/search-customers?q=${encodeURIComponent(query)}`,
+      { cache: "no-store" }
+    );
+    return res.customers || [];
+  },
+
   async saveInstallerLocation(payload: {
     mode: "update_stop" | "new_customer";
     orderId?: string;
+    customerId?: string;
     customerName: string;
+    phone?: string;
+    additionalPhones?: Array<{ number: string; label?: string }>;
     equipmentInfo?: string;
     serialNumber?: string;
     village?: string;

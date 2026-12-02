@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense, useMemo, useCallback } from "react";
 import Link from "next/link";
 import {
+  AdditionalPhone,
   EphemeralStop,
   ServiceOrder,
   ServiceType,
@@ -51,6 +52,7 @@ import {
   LocateFixed,
   Save,
   X,
+  Plus,
 } from "lucide-react";
 
 const CLOUD_CACHE_KEY = "satruta_cloud_tech_cache_v1";
@@ -289,7 +291,12 @@ function TechTerminalContent() {
   const [locTargetOrderId, setLocTargetOrderId] = useState<string | undefined>(
     undefined
   );
+  const [locCustomerId, setLocCustomerId] = useState<string | null>(null);
   const [locCustomerName, setLocCustomerName] = useState("");
+  const [locPhone, setLocPhone] = useState("");
+  const [locAdditionalPhones, setLocAdditionalPhones] = useState<
+    AdditionalPhone[]
+  >([]);
   const [locEquipmentInfo, setLocEquipmentInfo] = useState("");
   const [locSerialNumber, setLocSerialNumber] = useState("");
   const [locVillage, setLocVillage] = useState("");
@@ -299,6 +306,17 @@ function TechTerminalContent() {
   const [isCapturingGps, setIsCapturingGps] = useState(false);
   const [locError, setLocError] = useState<string | null>(null);
   const [isSavingLocation, setIsSavingLocation] = useState(false);
+  const [locSuggestions, setLocSuggestions] = useState<
+    Array<{
+      id: string;
+      name: string;
+      village: string;
+      phone: string;
+      additionalPhones: AdditionalPhone[];
+    }>
+  >([]);
+  const [isSearchingCust, setIsSearchingCust] = useState(false);
+  const [showCustSuggestions, setShowCustSuggestions] = useState(false);
 
   const syncOfflineQueue = useCallback(async () => {
     const currentQueue = readOfflineQueue();
@@ -724,10 +742,19 @@ function TechTerminalContent() {
   const openLocationModal = (stopForUpdate: EphemeralStop | null) => {
     setLocError(null);
     setLocAccuracyM(null);
+    setLocCustomerId(null);
+    setLocSuggestions([]);
+    setShowCustSuggestions(false);
     if (stopForUpdate) {
       setLocMode("update_stop");
       setLocTargetOrderId(stopForUpdate.id);
       setLocCustomerName(stopForUpdate.name || "");
+      setLocPhone(stopForUpdate.phone || "");
+      setLocAdditionalPhones(
+        stopForUpdate.additionalPhones
+          ? [...stopForUpdate.additionalPhones]
+          : []
+      );
       setLocEquipmentInfo(stopForUpdate.equipmentInfo || "");
       setLocSerialNumber(stopForUpdate.serialNumber || "");
       setLocVillage(stopForUpdate.village || "");
@@ -737,6 +764,8 @@ function TechTerminalContent() {
       setLocMode("new_customer");
       setLocTargetOrderId(undefined);
       setLocCustomerName("");
+      setLocPhone("");
+      setLocAdditionalPhones([]);
       setLocEquipmentInfo("");
       setLocSerialNumber("");
       setLocVillage("");
@@ -745,6 +774,47 @@ function TechTerminalContent() {
     }
     setIsLocationModalOpen(true);
   };
+
+  useEffect(() => {
+    if (
+      !isLocationModalOpen ||
+      locMode !== "new_customer" ||
+      locCustomerId ||
+      !isOnline
+    ) {
+      setLocSuggestions([]);
+      setIsSearchingCust(false);
+      return;
+    }
+
+    const q = locCustomerName.trim();
+    if (q.length < 3) {
+      setLocSuggestions([]);
+      setIsSearchingCust(false);
+      return;
+    }
+
+    let cancelled = false;
+    setIsSearchingCust(true);
+    const timer = setTimeout(async () => {
+      try {
+        const list = await cloudApi.searchInstallerCustomers(q);
+        if (!cancelled) {
+          setLocSuggestions(list);
+          setShowCustSuggestions(list.length > 0);
+        }
+      } catch {
+        if (!cancelled) setLocSuggestions([]);
+      } finally {
+        if (!cancelled) setIsSearchingCust(false);
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isLocationModalOpen, locMode, locCustomerId, locCustomerName, isOnline]);
 
   const handleCaptureGps = () => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -795,12 +865,23 @@ function TechTerminalContent() {
       return;
     }
 
+    const cleanedExtras = locAdditionalPhones
+      .map((ap) => ({
+        number: ap.number.trim(),
+        label: ap.label?.trim() || undefined,
+      }))
+      .filter((ap) => ap.number.length > 0);
+
     setIsSavingLocation(true);
     try {
       const res = await cloudApi.saveInstallerLocation({
         mode: locMode,
         orderId: locMode === "update_stop" ? locTargetOrderId : undefined,
+        customerId:
+          locMode === "new_customer" ? locCustomerId || undefined : undefined,
         customerName: locCustomerName.trim(),
+        phone: locPhone.trim(),
+        additionalPhones: cleanedExtras,
         equipmentInfo: locEquipmentInfo.trim(),
         serialNumber: locSerialNumber.trim(),
         village: locVillage.trim(),
@@ -810,8 +891,8 @@ function TechTerminalContent() {
       setIsLocationModalOpen(false);
       await loadFromCloud();
       const msg =
-        locMode === "update_stop"
-          ? `Ubicación y equipo actualizados (${res.resolvedVillage})`
+        locMode === "update_stop" || locCustomerId
+          ? `Ubicación, teléfonos y equipo actualizados (${res.resolvedVillage})`
           : `Instalación registrada en la nube: ${locCustomerName.trim()}`;
       setStatusNotice(msg);
       setTimeout(() => {
@@ -1792,7 +1873,16 @@ function TechTerminalContent() {
                   onClick={() => {
                     setLocMode("update_stop");
                     setLocTargetOrderId(currentStop.id);
+                    setLocCustomerId(null);
+                    setLocSuggestions([]);
+                    setShowCustSuggestions(false);
                     setLocCustomerName(currentStop.name || "");
+                    setLocPhone(currentStop.phone || "");
+                    setLocAdditionalPhones(
+                      currentStop.additionalPhones
+                        ? [...currentStop.additionalPhones]
+                        : []
+                    );
                     setLocEquipmentInfo(currentStop.equipmentInfo || "");
                     setLocSerialNumber(currentStop.serialNumber || "");
                     setLocVillage(currentStop.village || "");
@@ -1813,7 +1903,12 @@ function TechTerminalContent() {
                   onClick={() => {
                     setLocMode("new_customer");
                     setLocTargetOrderId(undefined);
+                    setLocCustomerId(null);
+                    setLocSuggestions([]);
+                    setShowCustSuggestions(false);
                     setLocCustomerName("");
+                    setLocPhone("");
+                    setLocAdditionalPhones([]);
                     setLocEquipmentInfo("");
                     setLocSerialNumber("");
                     setLocVillage("");
@@ -1873,7 +1968,7 @@ function TechTerminalContent() {
             </div>
 
             <div className="space-y-3">
-              <div>
+              <div className="relative">
                 <label className="block text-xs font-semibold text-slate-300 mb-1">
                   Nombre del cliente *
                 </label>
@@ -1882,9 +1977,167 @@ function TechTerminalContent() {
                   required
                   placeholder="Ej. Manuel García López"
                   value={locCustomerName}
-                  onChange={(e) => setLocCustomerName(e.target.value)}
+                  onChange={(e) => {
+                    setLocCustomerName(e.target.value);
+                    if (locCustomerId) setLocCustomerId(null);
+                  }}
+                  onFocus={() => {
+                    if (locSuggestions.length > 0 && !locCustomerId) {
+                      setShowCustSuggestions(true);
+                    }
+                  }}
                   className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-white outline-none focus:border-amber-500"
                 />
+                {isSearchingCust && (
+                  <span className="text-[11px] text-slate-400 mt-1 block">
+                    Buscando coincidencias en clientes guardados...
+                  </span>
+                )}
+
+                {locCustomerId && (
+                  <div className="mt-1.5 flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-300">
+                    <span>
+                      Cliente existente cargado (teléfonos y dirección). Solo añade ubicación y nuevo equipo.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLocCustomerId(null)}
+                      className="p-0.5 rounded text-emerald-200 hover:text-white shrink-0"
+                      title="Desvincular y crear como cliente nuevo"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {showCustSuggestions &&
+                  locSuggestions.length > 0 &&
+                  !locCustomerId &&
+                  locMode === "new_customer" && (
+                    <div className="mt-1.5 max-h-48 overflow-y-auto rounded-2xl bg-slate-950 border border-amber-500/35 shadow-2xl p-1.5 space-y-1">
+                      <div className="flex items-center justify-between px-2 py-0.5 text-[11px] text-slate-400">
+                        <span>Coincidencias en base de datos:</span>
+                        <button
+                          type="button"
+                          onClick={() => setShowCustSuggestions(false)}
+                          className="hover:text-white"
+                        >
+                          Cerrar
+                        </button>
+                      </div>
+                      {locSuggestions.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => {
+                            setLocCustomerId(c.id);
+                            setLocCustomerName(c.name);
+                            setLocPhone(c.phone || "");
+                            setLocAdditionalPhones(
+                              c.additionalPhones ? [...c.additionalPhones] : []
+                            );
+                            if (c.village) setLocVillage(c.village);
+                            setShowCustSuggestions(false);
+                          }}
+                          className="w-full text-left p-2.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 border border-white/[0.06] transition"
+                        >
+                          <div className="font-bold text-white text-xs truncate">
+                            {c.name}
+                          </div>
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {c.village || "Sin dirección"}
+                            {c.phone ? ` · ${c.phone}` : ""}
+                            {c.additionalPhones.length > 0
+                              ? ` (+${c.additionalPhones.length} tlf.)`
+                              : ""}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+              </div>
+
+              {/* Teléfono principal y teléfonos adicionales igual que en ADMIN */}
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-300">
+                    Teléfono de contacto
+                  </label>
+                  {locAdditionalPhones.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLocAdditionalPhones((prev) => [
+                          ...prev,
+                          { number: "", label: "" },
+                        ])
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-300 hover:text-sky-200 px-2 py-0.5 rounded-lg bg-sky-500/10 border border-sky-500/25 transition"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>Añadir otro teléfono</span>
+                    </button>
+                  )}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Ej. 654 321 987"
+                  value={locPhone}
+                  onChange={(e) => setLocPhone(e.target.value)}
+                  className="w-full h-11 px-3.5 text-sm bg-slate-950/70 border border-white/[0.1] rounded-xl text-white outline-none focus:border-amber-500"
+                />
+
+                {locAdditionalPhones.length > 0 && (
+                  <div className="mt-2 space-y-2">
+                    {locAdditionalPhones.map((ap, idx) => (
+                      <div
+                        key={idx}
+                        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 p-2 rounded-xl bg-slate-950/60 border border-white/[0.06]"
+                      >
+                        <input
+                          type="text"
+                          placeholder={`Teléfono ${idx + 2} (Ej. 600 123 456)`}
+                          value={ap.number}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLocAdditionalPhones((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, number: val } : item
+                              )
+                            );
+                          }}
+                          className="flex-1 h-9 px-3 text-xs bg-slate-900 border border-white/[0.08] rounded-lg text-white outline-none focus:border-sky-500"
+                        />
+                        <input
+                          type="text"
+                          placeholder="Etiqueta (Ej. Vecina, Hijo)"
+                          value={ap.label || ""}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setLocAdditionalPhones((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, label: val } : item
+                              )
+                            );
+                          }}
+                          className="sm:w-36 h-9 px-3 text-xs bg-slate-900 border border-white/[0.08] rounded-lg text-slate-200 outline-none focus:border-sky-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLocAdditionalPhones((prev) =>
+                              prev.filter((_, i) => i !== idx)
+                            )
+                          }
+                          className="h-9 px-2.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/25 text-rose-300 text-xs font-semibold flex items-center justify-center shrink-0"
+                          title="Quitar teléfono"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div>

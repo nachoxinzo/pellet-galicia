@@ -6,7 +6,11 @@ import {
   logAuditEvent,
   mapDbErrorToResponse,
 } from "@/lib/supabase/server";
-import { encryptField } from "@/lib/security/fieldCrypto";
+import {
+  encryptField,
+  hashPhoneForLookup,
+} from "@/lib/security/fieldCrypto";
+import { additionalPhoneSchema } from "@/lib/mappers/satMappers";
 import { extractConcelloFromVillage } from "@/services/galiciaStorage";
 
 const INSTALLER_RL_WINDOW_MS = 10 * 60_000;
@@ -31,11 +35,14 @@ function checkInstallerRateLimit(userId: string): boolean {
 const saveLocationSchema = z.object({
   mode: z.enum(["update_stop", "new_customer"]),
   orderId: z.string().uuid().optional(),
+  customerId: z.string().uuid().optional(),
   customerName: z
     .string()
     .trim()
     .min(2, "Introduce el nombre del cliente")
     .max(160),
+  phone: z.string().trim().max(40).optional().default(""),
+  additionalPhones: z.array(additionalPhoneSchema).max(6).optional().default([]),
   equipmentInfo: z.string().trim().max(200).optional().default(""),
   serialNumber: z.string().trim().max(120).optional().default(""),
   village: z.string().trim().max(320).optional().default(""),
@@ -145,6 +152,22 @@ export async function POST(req: NextRequest) {
   }
   const concello = extractConcelloFromVillage(resolvedVillage);
 
+  const cleanPhone = input.phone.trim();
+  const phoneHash = hashPhoneForLookup(cleanPhone);
+  const cleanExtras = (input.additionalPhones || [])
+    .filter((p) => p.number && p.number.trim().length > 0)
+    .map((p) => ({
+      number: p.number.trim(),
+      ...(p.label?.trim() ? { label: p.label.trim() } : {}),
+    }));
+  const extraHashes = Array.from(
+    new Set(
+      cleanExtras
+        .map((p) => hashPhoneForLookup(p.number))
+        .filter((h) => h.length > 0)
+    )
+  );
+
   if (input.mode === "update_stop") {
     if (!input.orderId) {
       return NextResponse.json(
@@ -203,6 +226,13 @@ export async function POST(req: NextRequest) {
       gps_verified: true,
       concello,
       village_enc: encryptField(resolvedVillage),
+      phone_enc: encryptField(cleanPhone),
+      phone_hash: phoneHash,
+      additional_phones_enc:
+        cleanExtras.length > 0
+          ? encryptField(JSON.stringify(cleanExtras))
+          : "",
+      additional_phone_hashes: extraHashes,
       updated_at: now,
     };
     if (input.equipmentInfo) custPatch.equipment_info = input.equipmentInfo;
@@ -253,17 +283,74 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  // Modo new_customer: alta directa en campo de ubicación + cliente + nº equipo
+  // Modo new_customer: actualizar si seleccionó cliente existente del autocompletado, o crear nuevo
+  if (input.customerId) {
+    const existingPatch: Record<string, unknown> = {
+      name: input.customerName,
+      lat,
+      lng,
+      gps_verified: true,
+      concello,
+      village_enc: encryptField(resolvedVillage),
+      phone_enc: encryptField(cleanPhone),
+      phone_hash: phoneHash,
+      additional_phones_enc:
+        cleanExtras.length > 0
+          ? encryptField(JSON.stringify(cleanExtras))
+          : "",
+      additional_phone_hashes: extraHashes,
+      last_service_type: "Instalación",
+      last_service_date: now,
+      updated_at: now,
+    };
+    if (input.equipmentInfo) existingPatch.equipment_info = input.equipmentInfo;
+    if (input.serialNumber) existingPatch.serial_number = input.serialNumber;
+
+    const { data: updatedExisting, error: updExistingErr } = await writer
+      .from("customers")
+      .update(existingPatch)
+      .eq("id", input.customerId)
+      .select("id")
+      .single();
+
+    if (updExistingErr || !updatedExisting) {
+      return mapDbErrorToResponse(
+        updExistingErr,
+        "Error actualizando cliente existente con la nueva ubicación y equipo"
+      );
+    }
+
+    await logAuditEvent(
+      auth.supabase,
+      auth.profile,
+      "installer.update_location",
+      "customer",
+      updatedExisting.id,
+      { concello }
+    );
+
+    return NextResponse.json({
+      ok: true,
+      customerId: updatedExisting.id,
+      resolvedVillage,
+      lat,
+      lng,
+    });
+  }
+
   const { data: insertedCust, error: insErr } = await writer
     .from("customers")
     .insert({
       name: input.customerName,
       concello,
       village_enc: encryptField(resolvedVillage),
-      phone_enc: "",
-      phone_hash: "",
-      additional_phones_enc: "",
-      additional_phone_hashes: [],
+      phone_enc: encryptField(cleanPhone),
+      phone_hash: phoneHash,
+      additional_phones_enc:
+        cleanExtras.length > 0
+          ? encryptField(JSON.stringify(cleanExtras))
+          : "",
+      additional_phone_hashes: extraHashes,
       lat,
       lng,
       gps_verified: true,
